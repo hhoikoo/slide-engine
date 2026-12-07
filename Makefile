@@ -1,12 +1,16 @@
 # Presentation Generation Harness -- Build
 #
 # Usage:
-#   make html DIR=/path/to/presentation THEME=bai-flat
-#   make pdf  DIR=/path/to/presentation THEME=bai-flat
+#   make html DIR=/path/to/presentation [THEME=minimal]
+#   make pdf  DIR=/path/to/presentation [THEME=minimal]
 #   make setup   # brew deps (git-crypt, gnupg, fswatch) + npm ci
 
 TEMPLATE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
-THEME        ?= bai-flat
+# THEME defaults to the deck's own `theme:` front matter, so existing decks keep
+# bai-flat, and to minimal when the deck names none.
+DEFAULT_THEME := minimal
+DECK_THEME   := $(if $(DIR),$(shell sed -n 's/^theme:[[:space:]]*//p' $(DIR)/sections/00*.md 2>/dev/null | head -1 | tr -d '"\047\r '))
+THEME        ?= $(or $(DECK_THEME),$(DEFAULT_THEME))
 THEME_DIR    := $(TEMPLATE_DIR)themes/$(THEME)
 CONFIG       := $(TEMPLATE_DIR)engine/marp.config.js
 SCRIPTS      := $(TEMPLATE_DIR)engine/scripts
@@ -40,7 +44,7 @@ help:
 	@echo "  DIR=<path>       Presentation directory (must contain sections/)"
 	@echo ""
 	@echo "Optional:"
-	@echo "  THEME=<name>     Theme name (default: bai-flat)"
+	@echo "  THEME=<name>     Theme name (default: the deck's theme: front matter, else minimal)"
 	@echo ""
 
 setup:

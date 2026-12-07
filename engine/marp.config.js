@@ -45,7 +45,7 @@ const MIME_TYPES = {
 
 /** Theme assets directory -- resolved from THEME_DIR env var or fallback */
 const THEME_DIR = process.env.THEME_DIR
-  || path.resolve(__dirname, "../themes/bai-flat");
+  || path.resolve(__dirname, "../themes/minimal");
 const THEME_ASSETS_DIR = path.join(THEME_DIR, "assets");
 
 /**

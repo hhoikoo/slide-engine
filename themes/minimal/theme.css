@@ -1,0 +1,1032 @@
+/* @theme minimal */
+
+@import "default";
+
+/* --------------------------------------------------------------
+   minimal
+
+   White page, near-black type, colour only where it means
+   something. No header strip, no logo, no progress bar: the only
+   chrome is a small page number and the optional header string.
+
+   A slide title (h2) is optional. When a slide has none, nothing
+   is reserved for it and the content starts at the top margin, so
+   a diagram-only slide gets the whole canvas.
+
+   Type is sized for few words. Body text is 32px on a 1280x720
+   canvas, so a slide with more than about six short bullets
+   overflows and the engine's auto-shrink makes it visibly smaller.
+   That is intended: split the slide instead.
+
+   Bundled typefaces, both SIL Open Font License 1.1 (OFL-1.1).
+   The licence texts travel with the fonts in fonts/ (a link to the
+   repo's shared fonts/ folder), as OFL section 2 requires.
+
+     Pretendard 1.3.9 PretendardVariable.woff2
+                      https://github.com/orioncactus/pretendard/releases/tag/v1.3.9
+                      Latin glyphs from Inter, Hangul from Source Han Sans
+                      Reserved Font Name: Pretendard
+     D2Coding 1.3.3   D2Coding-Regular.woff2, D2Coding-Bold.woff2
+                      https://github.com/naver/d2-coding-font/releases/tag/VER1.3.3
+                      Reserved Font Name: D2Coding, D2Coding-Bold
+                      upstream ships .ttf only; converted to woff2 with no
+                      subsetting and no table changes (OFL-FAQ 2.2.1)
+
+   The fonts load from the theme folder, never a CDN, so PDF builds
+   work offline. Not subsetted: OFL-FAQ 2.6 makes a subset a
+   Modified Version, which forfeits the Reserved Font Name.
+   -------------------------------------------------------------- */
+@font-face {
+    font-family: "Pretendard";
+    src: url("fonts/PretendardVariable.woff2") format("woff2");
+    font-weight: 45 920;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "D2Coding";
+    src: url("fonts/D2Coding-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "D2Coding";
+    src: url("fonts/D2Coding-Bold.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* --------------------------------------------------------------
+   Tokens
+   -------------------------------------------------------------- */
+:root {
+    /* Neutrals: a warm near-black and three greys. */
+    --color-fg: #141110;
+    --color-fg-muted: #66615e;
+    --color-fg-subtle: #a19c98;
+    --color-bg: #ffffff;
+    --color-bg-muted: #f5f4f2;
+    --color-rule: #e4e1de;
+    --color-rule-strong: #141110;
+
+    /* Meaning colours. Each has one job; none is decoration.
+       mark: the word to look at. bad: before, wrong, cost.
+       good: after, right, gain. The pale fills pair with them. */
+    --color-mark: #0b62b0;
+    --color-bad: #9e1f26;
+    --color-bad-bg: #fcefef;
+    --color-good: #0b6b4f;
+    --color-good-bg: #e6f7f0;
+
+    --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: "D2Coding", "Consolas", monospace;
+
+    /* Type scale. Ratios stay wide so hierarchy reads at a glance. */
+    --fs-body: 32px;
+    --fs-small: 22px;
+    --fs-h3: 34px;
+    --fs-h2: 52px;
+    --fs-h1: 68px;
+    --fs-statement: 60px;
+    --fs-chrome: 15px;
+
+    --pad-x: 80px;
+    --pad-top: 64px;
+    --pad-bottom: 64px;
+
+    /* Inner height of a slide with no title. Size figures against this,
+       never vh: vh is the browser window, not the slide. */
+    --content-h: calc(720px - var(--pad-top) - var(--pad-bottom));
+
+    font-family: var(--font-sans);
+    word-break: keep-all;
+}
+
+/* --------------------------------------------------------------
+   Base slide
+   -------------------------------------------------------------- */
+section {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    font-weight: 400;
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    position: relative;
+    box-sizing: border-box;
+}
+
+section h1,
+section h2,
+section h3,
+section h4,
+section h5,
+section h6 {
+    color: var(--color-fg);
+    border: 0 none;
+    padding: 0;
+    letter-spacing: -0.02em;
+}
+
+section h1 {
+    font-size: var(--fs-h1);
+    font-weight: 800;
+    line-height: 1.2;
+    margin: 0 0 24px;
+}
+
+/* Slide title. Optional, static, left aligned, in the flow. */
+section h2 {
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    line-height: 1.25;
+    margin: 0 0 40px;
+}
+
+section h3 {
+    font-size: var(--fs-h3);
+    font-weight: 700;
+    line-height: 1.3;
+    margin: 0.9em 0 0.35em;
+}
+
+section h3:first-child {
+    margin-top: 0;
+}
+
+/* Small label above a title, the only optional chrome on a slide. */
+section h6 {
+    font-size: var(--fs-small);
+    font-weight: 600;
+    color: var(--color-fg-muted);
+    letter-spacing: 0;
+    margin: 0 0 12px;
+}
+
+section p {
+    margin: 0 0 0.7em;
+}
+
+section strong {
+    font-weight: 700;
+    color: inherit;
+}
+
+section a {
+    color: var(--color-mark);
+    text-decoration: none;
+}
+
+/* Meaning colours as inline utilities: <span class="mark">...</span>. */
+section .mark,
+section mark {
+    color: var(--color-mark);
+    background: none;
+    font-weight: 700;
+}
+
+section .bad {
+    color: var(--color-bad);
+}
+
+section .good {
+    color: var(--color-good);
+}
+
+section .bad-bg {
+    background: var(--color-bad-bg) !important;
+}
+
+section .good-bg {
+    background: var(--color-good-bg) !important;
+}
+
+section .muted {
+    color: var(--color-fg-muted);
+}
+
+/* --------------------------------------------------------------
+   Lists: a short muted rule instead of a bullet glyph.
+   -------------------------------------------------------------- */
+section ul,
+section ol {
+    margin: 0 0 0.7em;
+    padding: 0;
+}
+
+section ul {
+    list-style: none;
+}
+
+section ul > li {
+    position: relative;
+    padding-left: 1.1em;
+    margin-top: 0.7em;
+}
+
+section ul > li:first-child {
+    margin-top: 0;
+}
+
+section ul > li::before {
+    content: "";
+    position: absolute;
+    left: 0.15em;
+    top: 0.72em;
+    width: 0.45em;
+    height: 2px;
+    background: var(--color-fg-subtle);
+}
+
+section ol {
+    padding-left: 1.4em;
+}
+
+section ol > li {
+    margin-top: 0.55em;
+    padding-left: 0.2em;
+}
+
+section ol > li:first-child {
+    margin-top: 0;
+}
+
+section ol > li::marker {
+    color: var(--color-fg-muted);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+section li > ul,
+section li > ol {
+    margin: 0.3em 0 0;
+    font-size: 0.82em;
+    color: var(--color-fg-muted);
+}
+
+section li > ul > li {
+    margin-top: 0.3em;
+}
+
+section ul.check-list > li::before,
+section div.check-list ul > li::before {
+    content: "\2713";
+    width: auto;
+    height: auto;
+    top: 0;
+    left: 0;
+    background: none;
+    color: var(--color-good);
+    font-weight: 700;
+}
+
+/* --------------------------------------------------------------
+   Code
+   -------------------------------------------------------------- */
+section code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    letter-spacing: 0;
+    background: var(--color-bg-muted);
+    border: 0 none;
+    border-radius: 4px;
+    padding: 0.08em 0.32em;
+}
+
+section pre {
+    font-family: var(--font-mono);
+    font-size: 0.75em;
+    line-height: 1.5;
+    background: var(--color-bg-muted);
+    border: 0 none;
+    border-radius: 6px;
+    padding: 20px 24px;
+    margin: 0 0 0.7em;
+    overflow: hidden;
+}
+
+section pre code {
+    font-size: 1em;
+    background: none;
+    padding: 0;
+    color: var(--color-fg);
+}
+
+section h1 code,
+section h2 code,
+section h3 code {
+    background: none;
+    padding: 0;
+    font-size: 0.92em;
+}
+
+/* highlight.js tokens, kept to three tones. */
+section pre .hljs-comment,
+section pre .hljs-quote {
+    color: var(--color-fg-subtle);
+    font-style: normal;
+}
+
+section pre .hljs-keyword,
+section pre .hljs-selector-tag,
+section pre .hljs-built_in,
+section pre .hljs-literal {
+    color: var(--color-fg);
+    font-weight: 700;
+}
+
+section pre .hljs-string,
+section pre .hljs-number,
+section pre .hljs-attr,
+section pre .hljs-title,
+section pre .hljs-type,
+section pre .hljs-variable,
+section pre .hljs-params,
+section pre .hljs-meta {
+    color: var(--color-fg-muted);
+    font-weight: 400;
+}
+
+.mono {
+    font-family: var(--font-mono);
+}
+
+/* --------------------------------------------------------------
+   Quotes, tables, figures
+   -------------------------------------------------------------- */
+section blockquote {
+    margin: 0 0 0.7em;
+    padding: 0 0 0 24px;
+    border-left: 3px solid var(--color-rule);
+    color: var(--color-fg-muted);
+}
+
+section blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+section table {
+    display: table;
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.78em;
+    line-height: 1.35;
+    margin: 0 0 0.7em;
+}
+
+section table th,
+section table td {
+    border: 0 none;
+    background: none;
+    padding: 10px 16px 10px 0;
+    text-align: left;
+    vertical-align: top;
+}
+
+section table th {
+    font-weight: 700;
+    border-bottom: 2px solid var(--color-rule-strong);
+}
+
+section table td {
+    border-bottom: 1px solid var(--color-rule);
+}
+
+section table tr,
+section table tr:nth-child(2n),
+section table tr:nth-child(2n) td {
+    background: none;
+}
+
+section p:has(> img),
+section p:has(> svg) {
+    text-align: center;
+    margin: 0;
+}
+
+section img,
+section svg {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+section figure {
+    margin: 0;
+    text-align: center;
+}
+
+section figcaption {
+    font-size: var(--fs-small);
+    color: var(--color-fg-muted);
+    margin-top: 10px;
+    line-height: 1.4;
+}
+
+section mjx-container,
+section mjx-container svg {
+    display: inline !important;
+    margin: 0 !important;
+}
+
+section .image-stack,
+section .image-roll {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--image-gap, 24px);
+    figure { margin: 0; flex: 0 1 auto; min-width: 0; min-height: 0; }
+    svg, img { width: auto; height: auto; }
+}
+
+section .image-stack {
+    flex-direction: column;
+}
+
+section .image-roll {
+    flex-direction: row;
+}
+
+/* --------------------------------------------------------------
+   A slide whose only body is one image fills what is left of the
+   canvas, with or without a title. No class needed. :has() cannot
+   nest, so "only body" means one paragraph and no list, table, code,
+   quote, h3 or div. Inline SVGs
+   carry an inline height:auto from the engine, so the fill rules
+   need !important to win.
+   -------------------------------------------------------------- */
+section:not(:has(> ul, > ol, > table, > pre, > blockquote, > h3, > div:not(.progress-track))) > p:only-of-type:has(> img:only-child, > svg:only-child),
+section.figure-center > p:has(> img, > svg) {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+section:not(:has(> ul, > ol, > table, > pre, > blockquote, > h3, > div:not(.progress-track))) > p:only-of-type > :is(img, svg):only-child,
+section.figure-center > p > :is(img, svg) {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain;
+}
+
+/* --------------------------------------------------------------
+   Chrome: page number and header string, small and muted, both in
+   the bottom margin so nothing sits above the content.
+   -------------------------------------------------------------- */
+section::after {
+    position: absolute;
+    top: auto;
+    left: auto;
+    right: var(--pad-x);
+    bottom: 24px;
+    padding: 0;
+    font-size: var(--fs-chrome);
+    font-weight: 500;
+    color: var(--color-fg-subtle);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+}
+
+section header,
+section footer {
+    position: absolute;
+    top: auto;
+    bottom: 24px;
+    margin: 0;
+    padding: 0;
+    font-size: var(--fs-chrome);
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--color-fg-subtle);
+    letter-spacing: 0;
+}
+
+section header {
+    left: var(--pad-x);
+}
+
+section footer {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+/* Injected by the engine for bai-flat. This theme has no progress bar. */
+section .progress-track {
+    display: none;
+}
+
+/* --------------------------------------------------------------
+   title: cover slide. <!-- _class: title -->
+   h1 title, h2 subtitle, p for speaker and date.
+   -------------------------------------------------------------- */
+section.title {
+    justify-content: center;
+    padding-right: 30%;
+}
+
+section.title h1 {
+    margin-bottom: 20px;
+}
+
+section.title h2 {
+    font-size: 30px;
+    font-weight: 500;
+    color: var(--color-fg-muted);
+    margin: 0 0 48px;
+}
+
+section.title p {
+    font-size: var(--fs-small);
+    color: var(--color-fg-muted);
+    margin: 0;
+}
+
+section.title::after,
+section.title header,
+section.title footer {
+    display: none;
+}
+
+/* --------------------------------------------------------------
+   divider: section break. <!-- _class: divider -->
+   -------------------------------------------------------------- */
+section.divider {
+    justify-content: center;
+}
+
+section.divider h1 {
+    font-size: 56px;
+    margin: 0;
+}
+
+section.divider h2 {
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--color-fg-muted);
+    margin: 16px 0 0;
+}
+
+section.divider::after,
+section.divider header,
+section.divider footer {
+    display: none;
+}
+
+/* --------------------------------------------------------------
+   statement: one to four short centred lines, nothing else.
+   <!-- _class: statement -->  Wrap the punch words in <span class="mark">.
+   -------------------------------------------------------------- */
+section.statement {
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding-left: 120px;
+    padding-right: 120px;
+}
+
+section.statement p,
+section.statement h2 {
+    font-size: var(--fs-statement);
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    margin: 0 0 0.2em;
+}
+
+/* --------------------------------------------------------------
+   bg-dark: white type over a full-bleed ![bg] photo.
+   <!-- _class: title bg-dark -->  Darken the photo with brightness:0.45.
+   -------------------------------------------------------------- */
+section.bg-dark h1,
+section.bg-dark h2,
+section.bg-dark h3,
+section.bg-dark p,
+section.bg-dark li,
+section.bg-dark header,
+section.bg-dark footer,
+section.bg-dark::after {
+    color: #ffffff;
+}
+
+/* --------------------------------------------------------------
+   two-col / three-col: explicit <div> columns. The title, when
+   present, spans every column.
+   -------------------------------------------------------------- */
+section.two-col,
+section.three-col {
+    display: grid;
+    grid-template-columns: var(--cols, 1fr 1fr);
+    grid-auto-rows: auto;
+    column-gap: var(--col-gap, 56px);
+    align-content: start;
+}
+
+section.three-col {
+    grid-template-columns: var(--cols, 1fr 1fr 1fr);
+    column-gap: var(--col-gap, 44px);
+}
+
+section.two-col > :is(h2, h6, blockquote),
+section.three-col > :is(h2, h6, blockquote) {
+    grid-column: 1 / -1;
+}
+
+section.two-col > div,
+section.three-col > div {
+    min-width: 0;
+}
+
+/* --------------------------------------------------------------
+   side-by-side: text <div> plus <div class="image">.
+   Add left-image or right-image for the order.
+   -------------------------------------------------------------- */
+section.side-by-side {
+    display: grid;
+    grid-template-columns: var(--cols, 1fr 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: var(--col-gap, 56px);
+}
+
+section.side-by-side:has(> h2) {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+section.side-by-side > h2 {
+    grid-column: 1 / -1;
+}
+
+section.side-by-side > div:not(.image) {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+}
+
+section.side-by-side > div.image {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+section.side-by-side > div.image p {
+    display: contents;
+}
+
+section.side-by-side > div.image :is(img, svg) {
+    width: 100% !important;
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    height: auto;
+}
+
+section.right-image > div:not(.image) { grid-column: 1; }
+section.right-image > div.image { grid-column: 2; }
+section.left-image > div:not(.image) { grid-column: 2; }
+section.left-image > div.image { grid-column: 1; }
+
+/* --------------------------------------------------------------
+   Figure slots. figure-center: one figure fills the slide.
+   figure-caption: figure plus a one or two line caption below.
+   diagram-top: a wide figure over a few bullets.
+   All three work with or without a title.
+   -------------------------------------------------------------- */
+section.figure-caption > p:has(> img, > svg) {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+section.figure-caption > p > :is(img, svg) {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+}
+
+section.figure-caption > p:not(:has(> img, > svg)) {
+    flex: 0 0 auto;
+    max-width: 80%;
+    margin: 20px auto 0;
+    text-align: center;
+    font-size: var(--fs-small);
+    color: var(--color-fg-muted);
+}
+
+section.diagram-top > p:has(> img, > svg) {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin: 0 0 28px;
+}
+
+section.diagram-top > p > :is(img, svg) {
+    max-height: calc(var(--content-h) * 0.58) !important;
+    width: auto;
+}
+
+/* --------------------------------------------------------------
+   quote: one blockquote, no box, no glyph. A last paragraph after
+   the first is the attribution line.
+   -------------------------------------------------------------- */
+section.quote {
+    justify-content: center;
+}
+
+section.quote blockquote {
+    border: 0 none;
+    padding: 0;
+    color: var(--color-fg);
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    max-width: 85%;
+}
+
+section.quote blockquote > p:last-child:not(:first-child) {
+    font-size: var(--fs-small);
+    font-weight: 500;
+    color: var(--color-fg-muted);
+    letter-spacing: 0;
+    margin-top: 28px;
+}
+
+/* --------------------------------------------------------------
+   split-statement: two <div> columns, then a blockquote as the
+   full-width conclusion line under a single rule.
+   -------------------------------------------------------------- */
+section.split-statement {
+    display: grid;
+    grid-template-columns: var(--cols, 1fr 1fr);
+    column-gap: var(--col-gap, 56px);
+    align-content: start;
+}
+
+section.split-statement > :is(h2, h6) {
+    grid-column: 1 / -1;
+}
+
+section.split-statement > blockquote {
+    grid-column: 1 / -1;
+    border: 0 none;
+    border-top: 2px solid var(--color-rule-strong);
+    padding: 20px 0 0;
+    margin-top: 32px;
+    color: var(--color-fg);
+    font-weight: 700;
+}
+
+/* --------------------------------------------------------------
+   focus: one centred line (blockquote) over a two-column checklist.
+   -------------------------------------------------------------- */
+section.focus > blockquote {
+    border: 0 none;
+    padding: 0;
+    margin: 0 0 40px;
+    font-size: 36px;
+    font-weight: 700;
+    color: var(--color-fg);
+    line-height: 1.3;
+}
+
+section.focus > ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 56px;
+    row-gap: 0.55em;
+}
+
+section.focus > ul > li {
+    margin: 0;
+}
+
+section.focus > ul > li::before {
+    content: "\2713";
+    width: auto;
+    height: auto;
+    top: 0;
+    left: 0;
+    background: none;
+    color: var(--color-good);
+    font-weight: 700;
+}
+
+/* --------------------------------------------------------------
+   end-product-list: numbered steps, large muted numerals, no badges.
+   -------------------------------------------------------------- */
+section.end-product-list > ol {
+    list-style: none;
+    padding: 0;
+    counter-reset: step;
+}
+
+section.end-product-list > ol > li {
+    counter-increment: step;
+    position: relative;
+    padding: 0 0 0 72px;
+    margin-top: 28px;
+    min-height: 1.5em;
+}
+
+section.end-product-list > ol > li:first-child {
+    margin-top: 0;
+}
+
+section.end-product-list > ol > li::before {
+    content: counter(step, decimal-leading-zero);
+    position: absolute;
+    left: 0;
+    top: -0.05em;
+    font-size: 1.15em;
+    font-weight: 700;
+    color: var(--color-fg-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------
+   four-box: four list items in a 2x2 grid of hairline cells.
+   A leading <b> becomes the cell heading.
+   -------------------------------------------------------------- */
+section.four-box > :is(ul, ol) {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 1fr;
+    gap: 0;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    border-top: 1px solid var(--color-rule);
+    border-left: 1px solid var(--color-rule);
+}
+
+section.four-box > :is(ul, ol) > li {
+    margin: 0;
+    padding: 24px 28px;
+    border-right: 1px solid var(--color-rule);
+    border-bottom: 1px solid var(--color-rule);
+    font-size: 0.86em;
+    line-height: 1.45;
+}
+
+section.four-box > :is(ul, ol) > li::before {
+    display: none;
+}
+
+section.four-box > :is(ul, ol) > li b {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 1.1em;
+}
+
+/* --------------------------------------------------------------
+   big-numbers: div.metrics > div.metric > div.number + div.caption.
+   -------------------------------------------------------------- */
+section.big-numbers {
+    justify-content: center;
+}
+
+section.big-numbers:has(> h2) {
+    justify-content: flex-start;
+}
+
+section.big-numbers .metrics {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 48px;
+}
+
+section.big-numbers:has(> h2) .metrics {
+    margin: auto 0;
+}
+
+section.big-numbers .metric {
+    flex: 1;
+    min-width: 0;
+}
+
+section.big-numbers .number {
+    font-size: 96px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+}
+
+section.big-numbers .caption {
+    font-size: var(--fs-small);
+    color: var(--color-fg-muted);
+    margin-top: 16px;
+    line-height: 1.4;
+}
+
+/* --------------------------------------------------------------
+   timeline: a ul read left to right along one hairline.
+   -------------------------------------------------------------- */
+section.timeline > ul {
+    flex: 0 0 auto;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    column-gap: 32px;
+    margin: auto 0;
+    border-top: 2px solid var(--color-rule-strong);
+    padding-top: 24px;
+}
+
+section.timeline > ul > li {
+    margin: 0;
+    padding: 0;
+    font-size: 0.8em;
+}
+
+section.timeline > ul > li::before {
+    left: 0;
+    top: -33px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--color-fg);
+}
+
+/* --------------------------------------------------------------
+   toc: h3 group labels with a ul each. Inline `NN` is the page.
+   -------------------------------------------------------------- */
+section.toc > h3 {
+    font-size: var(--fs-small);
+    color: var(--color-fg-muted);
+    margin: 28px 0 8px;
+}
+
+section.toc > h3:first-of-type {
+    margin-top: 0;
+}
+
+section.toc > ul > li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 24px;
+    padding: 0 0 8px;
+    margin-top: 8px;
+    border-bottom: 1px solid var(--color-rule);
+}
+
+section.toc > ul > li::before {
+    display: none;
+}
+
+section.toc > ul > li > code {
+    background: none;
+    padding: 0;
+    font-family: var(--font-sans);
+    font-size: var(--fs-small);
+    color: var(--color-fg-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------
+   references: generated by engine/scripts/generate-citation-map.js.
+   -------------------------------------------------------------- */
+section.references {
+    font-size: 18px;
+    line-height: 1.5;
+}
+
+section.references h2 {
+    font-size: 32px;
+    margin-bottom: 24px;
+}
+
+section.references ul > li {
+    padding-left: 0;
+    margin-top: 0.5em;
+    overflow-wrap: anywhere;
+}
+
+section.references ul > li::before {
+    display: none;
+}
