@@ -23,7 +23,7 @@ MERGED_THEME := $(OUTPUT_DIR)/.merged-theme.css
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup unlock unlock-help html pdf html-wl pdf-wl lint mocks watch clean check-dir
+.PHONY: help setup unlock unlock-help html pdf html-wl pdf-wl lint watch clean check-dir
 
 help:
 	@echo ""
@@ -37,9 +37,8 @@ help:
 	@echo "  pdf              Build PDF slides"
 	@echo "  html-wl          Build whitelabel HTML slides"
 	@echo "  pdf-wl           Build whitelabel PDF slides"
-	@echo "  lint             Check slide text against .claude/rules/ (exits non-zero on hits)"
-	@echo "  mocks            Render draft/mocks/*.excalidraw to images/mocks/*.svg"
-	@echo "  watch            Rebuild HTML on every change to sections/, images/ or draft/mocks/"
+	@echo "  lint             Run slop-lint (writing plugin) over the deck's sections"
+	@echo "  watch            Rebuild HTML on every change to sections/ or images/"
 	@echo "  clean            Remove output/ and assembled slides.md"
 	@echo ""
 	@echo "Required:"
@@ -88,18 +87,14 @@ unlock-help:
 check-dir:
 	@test -d "$(DIR)/sections" || (echo "Error: $(DIR)/sections not found" && exit 1)
 
-lint:
-	@bash "$(SCRIPTS)/lint-text.sh" $(if $(DIR),"$(DIR)",presentations)
-
-mocks:
-	@test -n "$(DIR)" || (echo "Error: DIR is required" && exit 1)
-	@bash "$(SCRIPTS)/mock-export.sh" "$(DIR)" $(if $(FORCE),--force,)
+lint: check-dir
+	@command -v slop-lint >/dev/null 2>&1 || (echo "slop-lint not on PATH: install the writing plugin, or run its bin/slop-lint directly" && exit 2)
+	slop-lint "$(DIR)"/sections/*.md
 
 watch: check-dir
 	@bash "$(SCRIPTS)/watch.sh" "$(DIR)" "$(THEME)"
 
 html: check-dir
-	@bash "$(SCRIPTS)/lint-text.sh" -w -q "$(DIR)"
 	@bash "$(SCRIPTS)/assemble-sections.sh" "$(DIR)"
 	@node "$(SCRIPTS)/render-mermaid.js" "$(DIR)" || true
 	@mkdir -p "$(OUTPUT_DIR)"

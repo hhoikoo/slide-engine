@@ -1,6 +1,5 @@
 {
   "respectGitignore": true,
-  "outputStyle": "concise",
   "attribution": {
     "commit": "",
     "pr": ""

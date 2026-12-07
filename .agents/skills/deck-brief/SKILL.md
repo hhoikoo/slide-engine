@@ -1,0 +1,31 @@
+---
+name: deck-brief
+description: Start a deck or re-open one, and settle with the author what it says and in what order. Writes brief.md and outline.md. Use for a new deck topic, or a pNNN whose content or structure needs work.
+argument-hint: "<topic | pNNN>"
+---
+
+# Deck brief
+
+The goal is a `brief.md` and an `outline.md` the author agrees with. Together they hold everything drafting needs, so a fresh session can draft from them alone. File shapes are in `docs/authoring.md`. Which model does what is in `models.md`.
+
+## Start
+
+The argument is a topic or an existing `pNNN`. With neither, ask.
+
+For a new topic, take the next `pNNN` after the highest in `presentations/index.md`, create `presentations/pNNN/` with `research/`, `sections/` and `images/figures/`, and append `| pNNN | YYYY-MM-<slug> | YYYY-MM |` to the index. The index is encrypted, so the slug may name the topic. Write `sections/00.md` with `theme: minimal` and the event name as `header:` (ask if unknown).
+
+For an existing deck, read what it has first and work from there.
+
+## Brief
+
+Write a first sketch from what the author has said, before any research. A sketch written after research hides which parts were guessed. Then list every claim without a source and resolve each: research (the `research` skill keeps a source as `rNN`; a Sonnet subagent answers a question), or the author when it is their call. Never fill a gap with a plausible guess.
+
+## Structure
+
+Write `outline.md`: one entry per slide with what it carries, its layout, its figure and whether it needs a title (`docs/slide-style.md`). Look for slides a figure would say better and allocate figures in `images/figures/INDEX.md`. Length follows the material, not a slide count.
+
+## Review
+
+Go through the brief and outline with the author, with a recommendation on each open point. Alongside, hand `brief.md` and `outline.md` to the reviewer model in `models.md` and ask what is unsupported, missing, out of order or wrong for this audience; bring what it finds into the same conversation. Weigh it as advice. Their pushback is the point of this step. It is done when they agree the brief and structure hold; the next step is `deck-draft`.
+
+Commit messages name the deck by ID only.

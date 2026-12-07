@@ -5,7 +5,7 @@ OUTPUT="$1/slides.md"
 
 # Slide ID markers are an authoring aid, not a Marp directive. Marp folds an unknown
 # local directive into the slide's presenter notes rather than ignoring it, so an
-# unstripped marker gives every marked slide a phantom note. See docs/deck-lifecycle.md.
+# unstripped marker gives every marked slide a phantom note.
 emit() {
     sed '/^[[:space:]]*<!--[[:space:]]*_slide:.*-->[[:space:]]*$/d' "$1"
 }
