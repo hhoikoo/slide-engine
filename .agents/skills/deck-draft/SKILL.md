@@ -1,0 +1,33 @@
+---
+name: deck-draft
+description: Turn a deck's outline into section files and figures. The writer model from models.md writes the words; this skill prepares its input, draws or fetches the figures, builds and checks. Use after deck-brief, or to redraft sections.
+argument-hint: "[pNNN]"
+---
+
+# Deck draft
+
+The goal is a deck that builds and expresses `outline.md` in the voice of `docs/slide-style.md`. The argument is the deck; with none, use the deck from this conversation, or ask.
+
+Read `brief.md`, `outline.md`, `docs/authoring.md`, `docs/slide-style.md` and the theme's part of `docs/guide.md`. If the outline is thin or unsettled, go back to `deck-brief` instead of guessing.
+
+## Words
+
+The writer model in `models.md` writes every word the audience reads. Give it content to express, never a draft to fix: the brief's audience section, the outline entries for the sections it writes, and the files `models.md` lists. Ask it to write `sections/NN.md` directly, grouping slides into files of a few related slides each. Use the command in `models.md`.
+
+Do not write the slide text yourself. If the writer cannot run, tell the author and ask before using another model.
+
+## Figures
+
+Draw each hand-built figure with the `diagram` skill, using the deck theme's fonts and colours (`themes/<theme>/theme.css`, `:root`). Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. A figure carries names, not sentences.
+
+## Check
+
+1. `make html DIR=presentations/pNNN` (Node 24, see AGENTS.md) must build.
+2. Run `slop-check` on the section files with the lens in `docs/slide-style.md`.
+3. Look at the render with `inspect`.
+
+For a wording problem, give the writer the slide's content and what must change, and let it write the slide again. Fix markup and layout yourself.
+
+If the deck cites research, run the citation script from `docs/authoring.md`.
+
+Show the author the built deck and move on to `deck-iterate` together.
