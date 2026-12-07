@@ -19,9 +19,11 @@ Presentation source content is git-crypt encrypted, but the encryption is meanin
 ## Build
 
 ```bash
-make html DIR=presentations/{name} THEME=bai-flat
-make pdf  DIR=presentations/{name} THEME=bai-flat
+make html DIR=presentations/{name}
+make pdf  DIR=presentations/{name}
 ```
+
+The theme comes from the deck's `theme:` front matter: `minimal` for new decks, `bai-flat` for existing ones. Pass `THEME=<name>` to override it.
 
 ## Structure
 
@@ -29,7 +31,8 @@ make pdf  DIR=presentations/{name} THEME=bai-flat
 presentations/    Slide source content (git-crypt encrypted)
 public/           Deployed HTML (GitHub Pages)
 engine/           Marp config and build scripts
-themes/bai-flat/  Theme CSS and assets
+themes/minimal/   Default theme for new decks
+themes/bai-flat/  Theme of existing decks, with assets
 docs/guide.md     Layout class reference
 ```
 

@@ -31,7 +31,7 @@ if [ "${1:-}" = "--rebuild-once" ]; then
 fi
 
 PRES_DIR="${1:?Usage: watch.sh [--rebuild-once] <presentation-dir> [theme]}"
-THEME="${2:-bai-flat}"
+THEME="${2:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -48,7 +48,7 @@ fi
 rebuild() {
   echo "--- $(date '+%H:%M:%S') rebuilding"
   make -C "${REPO_ROOT}" mocks DIR="${PRES_DIR}" || true
-  make -C "${REPO_ROOT}" html DIR="${PRES_DIR}" THEME="${THEME}" || true
+  make -C "${REPO_ROOT}" html DIR="${PRES_DIR}" ${THEME:+THEME="${THEME}"} || true
 }
 
 if [ "${once}" -eq 1 ]; then

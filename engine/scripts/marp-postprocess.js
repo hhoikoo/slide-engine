@@ -16,7 +16,7 @@
  * Usage:
  *   node scripts/marp-postprocess.js <html-file> [--theme-dir <dir>]
  *
- * --theme-dir: theme assets directory (default: themes/bai-flat)
+ * --theme-dir: theme assets directory (default: themes/minimal)
  */
 
 const fs = require('fs')
@@ -32,7 +32,7 @@ const MIME_TYPES = {
 
 function parseArgs() {
   const args = process.argv.slice(2)
-  const result = { htmlFile: null, themeDir: path.resolve(__dirname, '../../themes/bai-flat') }
+  const result = { htmlFile: null, themeDir: path.resolve(__dirname, '../../themes/minimal') }
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--theme-dir' && args[i + 1]) {
       result.themeDir = path.resolve(args[++i])

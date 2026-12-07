@@ -10,7 +10,7 @@ slide-engine/
 ├── .gitattributes            # git-crypt filter rules
 ├── .github/workflows/
 │   └── deploy-pages.yml      # Deploy public/ to GitHub Pages
-├── Makefile                  # make html/pdf DIR=... THEME=...
+├── Makefile                  # make html/pdf DIR=... [THEME=...]
 ├── package.json              # marp-cli + markdown-it-cjk-friendly
 ├── presentations/            # git-crypt encrypted (private source content)
 │   ├── index.md              # ID-to-name mapping (encrypted)
@@ -22,7 +22,8 @@ slide-engine/
 ├── engine/
 │   ├── marp.config.js        # Marp engine config
 │   └── scripts/              # assemble, cite, mermaid, variant, theme merge, postprocess, lint-text, mocks, deck-status
-├── themes/bai-flat/          # CSS theme + assets
+├── themes/minimal/           # Default theme for new decks
+├── themes/bai-flat/          # Theme of existing decks, with assets
 └── .claude/                  # Skills, agents, rules, output style
 ```
 
@@ -57,10 +58,10 @@ Opaque names are allocated and recorded through the deck's own registry, not by 
 ## Build
 
 ```bash
-make html    DIR=presentations/{name} THEME=bai-flat
-make pdf     DIR=presentations/{name} THEME=bai-flat
-make html-wl DIR=presentations/{name} THEME=bai-flat  # whitelabel
-make pdf-wl  DIR=presentations/{name} THEME=bai-flat  # whitelabel
+make html    DIR=presentations/{name}
+make pdf     DIR=presentations/{name}
+make html-wl DIR=presentations/{name}  # whitelabel
+make pdf-wl  DIR=presentations/{name}  # whitelabel
 make lint    DIR=presentations/{name}                 # check text against .claude/rules/
 make mocks   DIR=presentations/{name}                 # render draft/mocks/ to images/mocks/
 make watch   DIR=presentations/{name}                 # rebuild HTML on every source change
