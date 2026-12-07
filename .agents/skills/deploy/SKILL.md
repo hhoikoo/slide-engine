@@ -33,10 +33,10 @@ The argument is an optional deck: `pNNN` or a name from `presentations/index.md`
    - Run `/build pdf` if not already built.
    - `cp presentations/{id}/output/slides.pdf public/{human-readable-name}/slides.pdf`
 5. Regenerate the index page: scan all directories in `public/` matching `20*/`, update `public/index.html` with links to each.
-6. Commit:
+6. Commit, naming the deck by ID only (the `public/` folder name may reveal the topic, the message may not):
    ```
    git add public/
-   git commit -m "deploy: {human-readable-name}"
+   git commit -m "Deploy pNNN"
    ```
-7. Push to origin: `git push`
+7. Push to origin: `git push`. This goes straight to main on purpose: the Pages workflow deploys only on a push to main that touches `public/`.
 8. Report the Pages URL.

@@ -21,7 +21,7 @@ Neon gets content to express and writes the words itself. Never hand it a draft 
 
 To change wording later, give Neon the slide's content and what must change, and let it write the slide again.
 
-Figure labels are drawn with the figure and stay at names only, so the figure's author writes them.
+Figure labels are words too. The figure's author lists the labels a figure needs (what each box or arrow names); Neon supplies the text; the figure's author places it.
 
 ## Commands
 

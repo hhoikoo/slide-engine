@@ -10,7 +10,7 @@ set -euo pipefail
 # retriggers itself forever. images/generated/ is excluded for the same reason:
 # render-mermaid.js writes it on every build.
 #
-# theme.css is not watched. Makefile:15 wires a per-deck theme.css that no deck
+# theme.css is not watched. The Makefile's LOCAL_THEME wires a per-deck theme.css that no deck
 # has ever had; real per-deck CSS lives in sections/00.md, already covered.
 #
 # marp's own --watch cannot serve this: it would watch the generated slides.md

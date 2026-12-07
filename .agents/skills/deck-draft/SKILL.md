@@ -18,16 +18,15 @@ Do not write the slide text yourself. If the writer cannot run, tell the author 
 
 ## Figures
 
-Draw each hand-built figure with the `diagram` skill, using the deck theme's fonts and colours (`themes/<theme>/theme.css`, `:root`). Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. A figure carries names, not sentences.
+Draw each hand-built figure with the `diagram` skill, using the deck theme's fonts and colours (`themes/<theme>/theme.css`, `:root`). Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. A figure carries names, not sentences. Get the label text from the writer the same way as slide text: list what each label must name, and place what it returns.
 
 ## Check
 
-1. `make html DIR=presentations/pNNN` (Node 24, see AGENTS.md) must build.
-2. Run `slop-check` on the section files with the lens in `docs/slide-style.md`.
-3. Look at the render with `inspect`.
+1. If the deck cites research, run the citation script from `docs/authoring.md` first, so the render shows the citations.
+2. `make html DIR=presentations/pNNN` (Node 24, see AGENTS.md) must build.
+3. Run `slop-check` on the section files with the lens in `docs/slide-style.md`.
+4. Look at the render with `inspect`.
 
 For a wording problem, give the writer the slide's content and what must change, and let it write the slide again. Fix markup and layout yourself.
-
-If the deck cites research, run the citation script from `docs/authoring.md`.
 
 Show the author the built deck and move on to `deck-iterate` together.
