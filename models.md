@@ -36,7 +36,7 @@ $SPAWN --template agy-neon --name neon-p0NN --unit p0NN-write "$PROMPT_FILE"
 $SPAWN --template codex-astra --name astra-p0NN --unit p0NN-review "$PROMPT_FILE"
 ```
 
-Then wait with `hc wait --children any` (or `hc wait <terminal>`) and collect the result from the file the prompt named, or with `hc read <terminal>`. Close the terminal with `hc kill <terminal>` when done. The `codex-astra` and `codex-sol` templates set no effort, so Codex runs at the `model_reasoning_effort` in `~/.codex/config.toml` (`medium` on the owner's machine); the one-shot form below sets `high`. Templates come from `hc templates`; Claude work uses `claude-opus` or `claude-sonnet` the same way.
+Then wait with `hc wait --children any` (or `hc wait <terminal>`) and collect the result from the file the prompt named, or with `hc read <terminal>`. Close the terminal with `hc kill <terminal>` when done. Templates come from `hc templates`; Claude work uses `claude-opus` or `claude-sonnet` the same way.
 
 Without Herdr, run the one-shot command, always with `</dev/null` so it does not wait on stdin:
 
