@@ -20,6 +20,10 @@ The speaker carries the argument out loud. A slide that reads as a complete docu
 
 Give a slide a title only when the audience must read it first to follow the slide. A figure slide, a statement slide or a slide continuing the previous point usually needs none. When a title is there, it states the point in sentence case, not a category ("Cache key carried a timestamp", not "Key concepts").
 
+## One line, or two on purpose
+
+Keep a title or line on one line. When it cannot fit, break it deliberately into two lines at a natural phrase break, never leaving one or two words alone on the second line. The theme's `text-wrap` rules only catch what an author misses.
+
 ## Register
 
 - Bullets are terse fragments, one idea each, no closing period.
