@@ -2,7 +2,7 @@
 
 ## 테마
 
-새 덱은 `minimal` 테마를 씁니다. 첫 섹션 파일(`sections/00.md`) front matter에 `theme: minimal`을 적습니다. 검은 바탕에 흰 글자가 필요하면 그 줄을 `theme: minimal-dark`로 바꿉니다. minimal-dark는 minimal의 레이아웃을 그대로 쓰고 색만 바꿉니다(아래 "minimal-dark" 절). `make`는 `THEME`를 따로 주지 않으면 이 front matter 값을 읽고, 값이 없으면 `minimal`로 빌드합니다.
+새 덱은 `minimal-dark` 테마를 씁니다. 검은 바탕에 흰 글자입니다. 첫 섹션 파일(`sections/00.md`) front matter에 `theme: minimal-dark`를 적습니다. 흰 바탕이 필요하면 그 줄을 `theme: minimal`로 바꿉니다. 두 테마는 레이아웃이 같고 색만 다릅니다(아래 "minimal-dark" 절). `make`는 `THEME`를 따로 주지 않으면 이 front matter 값을 읽고, 값이 없으면 `minimal-dark`로 빌드합니다.
 
 `bai-flat`은 기존 덱(p001부터 p017까지)이 쓰는 테마이고 그대로 둡니다. 기존 덱의 front matter가 `theme: bai-flat`이라 기본 빌드에서 자동으로 bai-flat이 잡힙니다.
 
@@ -15,7 +15,7 @@
 
 글꼴 파일과 OFL 라이선스 전문은 저장소 `fonts/`에 있고 두 테마 모두 `themes/<테마>/fonts` 링크로 읽습니다. CDN을 쓰지 않으므로 PDF 빌드가 오프라인에서도 같은 글꼴로 나옵니다.
 
-아래 설명은 minimal 기준입니다. bai-flat에만 있는 클래스는 마지막 절에 모았습니다.
+아래 레이아웃 설명은 minimal과 minimal-dark에 똑같이 적용됩니다. 색 이름은 밝은 테마 기준입니다. bai-flat에만 있는 클래스는 마지막 절에 모았습니다.
 
 ## minimal의 기본 규칙
 
@@ -131,7 +131,7 @@ h3가 묶음 이름, 그 아래 ul 항목이 한 줄씩입니다. 항목 끝의 
 
 ## minimal-dark
 
-`theme: minimal-dark` 한 줄로 고릅니다. 레이아웃, 글꼴, 간격은 minimal과 같고 색 토큰만 바뀝니다. 바탕은 거의 검정, 글자는 거의 흰색이고 `mark`, `bad`, `good`은 같은 뜻을 유지한 채 어두운 바탕에서 읽히도록 밝게 조정됩니다.
+새 덱의 기본 테마이고 `theme: minimal-dark` 한 줄로 고릅니다. 밝은 버전은 `theme: minimal`입니다. 레이아웃, 글꼴, 간격은 minimal과 같고 색 토큰만 바뀝니다. 바탕은 거의 검정, 글자는 거의 흰색이고 `mark`, `bad`, `good`은 같은 뜻을 유지한 채 어두운 바탕에서 읽히도록 밝게 조정됩니다.
 
 그림은 이렇게 맞춥니다.
 

@@ -57,7 +57,7 @@ The file is encrypted, so descriptions may be concrete.
 ```markdown
 ---
 marp: true
-theme: minimal
+theme: minimal-dark
 paginate: true
 html: true
 header: "Event name"

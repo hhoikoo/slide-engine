@@ -12,7 +12,7 @@ The goal is a `brief.md` and an `outline.md` the author agrees with. Together th
 
 The argument is a topic or an existing `pNNN`. With neither, ask.
 
-For a new topic, take the next `pNNN` after the highest in `presentations/index.md`, create `presentations/pNNN/` with `research/`, `sections/` and `images/figures/`, and append `| pNNN | YYYY-MM-<slug> | YYYY-MM |` to the index. The index is encrypted, so the slug may name the topic. Write `sections/00.md` with `theme: minimal` and the event name as `header:` (ask if unknown).
+For a new topic, take the next `pNNN` after the highest in `presentations/index.md`, create `presentations/pNNN/` with `research/`, `sections/` and `images/figures/`, and append `| pNNN | YYYY-MM-<slug> | YYYY-MM |` to the index. The index is encrypted, so the slug may name the topic. Write `sections/00.md` with `theme: minimal-dark` (`theme: minimal` when the author wants light) and the event name as `header:` (ask if unknown).
 
 For an existing deck, read what it has first and work from there.
 

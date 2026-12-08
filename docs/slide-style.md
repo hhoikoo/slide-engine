@@ -2,6 +2,10 @@
 
 The rules that apply to slides and nowhere else. General prose rules (honesty, the AI writing patterns to avoid, punctuation, Korean and English specifics) are in the `prose-rules` skill of the `writing` plugin. This file adds what a slide needs on top, and wins where the two differ for a slide.
 
+## Theme
+
+New decks use `minimal-dark`: near-white text on near-black. `theme: minimal` in `sections/00.md` gives the light version of the same design. Draw figures in the palette `docs/guide.md` names, so they read in either.
+
 ## Slides support a talk
 
 The speaker carries the argument out loud. A slide that reads as a complete document reads as filler and competes with the speaker.
