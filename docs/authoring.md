@@ -96,7 +96,7 @@ Mark a sourced claim with `<sup>[research:{id}]</sup>`, where `{id}` is the rese
 node engine/scripts/generate-citation-map.js presentations/pNNN
 ```
 
-It numbers citations by first appearance, rewrites the markers, writes `research/citation-map.md` and a references section file. Re-running keeps numbers already assigned.
+It numbers citations by first appearance, rewrites the markers, writes `research/citation-map.md` and a references section file. Re-running keeps numbers already assigned and rewrites the same references file. The file is named after the highest content section and sorts before a closing section. Mark the closing section (for example a thank-you slide) with `<!-- closing -->` anywhere in its file, and give it a higher number than the content sections, such as `99.md`. A research doc with an empty or missing `url:` gets an entry without a link.
 
 ## Whitelabel builds
 
