@@ -46,12 +46,18 @@ function parseResearchDocs() {
     if (!fmMatch) continue
 
     const fm = fmMatch[1]
-    const id = fm.match(/^id:\s*([A-Za-z0-9_-]+)/m)?.[1]
-    const title = fm.match(/^title:\s*"?(.+?)"?\s*$/m)?.[1]
-    const authors = fm.match(/^authors:\s*\[(.+?)\]/m)?.[1]?.replace(/"/g, '')
-    const year = fm.match(/^year:\s*(\d+)/m)?.[1]
-    const source = fm.match(/^source:\s*"?(.+?)"?\s*$/m)?.[1]
-    const url = fm.match(/^url:\s*"?(.+?)"?\s*$/m)?.[1]
+    // A blank or quoted-empty value (`url: ""`) counts as missing.
+    const field = key => {
+      const raw = fm.match(new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*$`, 'm'))?.[1]
+      const value = raw?.replace(/^"(.*)"$/, '$1').trim()
+      return value || undefined
+    }
+    const id = field('id')
+    const title = field('title')
+    const authors = field('authors')?.match(/^\[(.+)\]$/)?.[1]?.replace(/"/g, '')
+    const year = field('year')?.match(/^\d+/)?.[0]
+    const source = field('source')
+    const url = field('url')
 
     if (id) {
       docs[id] = { title, authors, year, source, url, file }
@@ -72,6 +78,13 @@ const sectionFiles = fs.readdirSync(sectionsDir)
   .sort()
 
 const refSectionFile = sectionFiles.find(f => /references/i.test(f))
+
+// A deck marks its closing section (for example a thank-you slide) with
+// <!-- closing --> anywhere in that section file. References are placed before it.
+const CLOSING_RE = /<!--\s*closing\s*-->/
+const closingFiles = sectionFiles.filter(f =>
+  f !== refSectionFile
+  && CLOSING_RE.test(fs.readFileSync(path.join(sectionsDir, f), 'utf-8')))
 
 // A previous run rewrote its markers from [research:id] to [n], so the slides no
 // longer say which research doc a number belongs to. The map is the only record.
@@ -172,14 +185,23 @@ for (const id of citationOrder) {
 fs.writeFileSync(path.join(researchDir, 'citation-map.md'), mapLines.join('\n') + '\n', 'utf-8')
 console.log(`Generated research/citation-map.md with ${citationOrder.length} citations`)
 
-// Generate references section file. The references file is excluded from the
-// numbering scan: counting it would push the name one higher on every run.
-const sectionNums = sectionFiles
-  .filter(f => f !== refSectionFile)
-  .map(f => parseInt(f.match(/^(\d+)/)?.[1], 10))
+// Generate references section file. The references file takes the number after
+// the highest content section and sits before any closing section. Neither the
+// references file nor the closing sections count towards that number, so a rerun
+// picks the same name.
+const sectionNum = f => parseInt(f.match(/^(\d+)/)?.[1], 10)
+const contentNums = sectionFiles
+  .filter(f => f !== refSectionFile && !closingFiles.includes(f))
+  .map(sectionNum)
   .filter(n => !isNaN(n))
-const nextNum = sectionNums.length ? Math.max(...sectionNums) + 1 : 0
+const nextNum = contentNums.length ? Math.max(...contentNums) + 1 : 0
 const refFileName = `${String(nextNum).padStart(2, '0')}-references.md`
+
+const firstClosing = closingFiles.map(sectionNum).filter(n => !isNaN(n))
+if (firstClosing.length && Math.min(...firstClosing) <= nextNum) {
+  console.warn(`Warning: ${refFileName} sorts after the closing section `
+    + `(${closingFiles.join(', ')}). Give the closing section a higher number.`)
+}
 
 if (refSectionFile && refSectionFile !== refFileName) {
   fs.unlinkSync(path.join(sectionsDir, refSectionFile))
