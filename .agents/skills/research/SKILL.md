@@ -9,7 +9,7 @@ argument-hint: "<url | topic | arxiv:ID | code:path>"
 The argument is a URL, a topic, a paper (`arxiv:ID` or a PDF path) or code (`code:path`). Its last token may name the deck; otherwise use the deck from this conversation, or ask.
 
 - URL or paper: read it and save one doc.
-- Topic: find the best few sources (a Sonnet subagent, per `models.md`) and save one doc per source.
+- Topic: find the best few sources (a Sonnet subagent, or a `claude-sonnet` Herdr terminal, per `models.md`) and save one doc per source.
 - Code: read the file, record its repo and commit.
 
 Each doc is `research/rNN.md`, numbered after the highest existing one (numbers only, since paths are public):

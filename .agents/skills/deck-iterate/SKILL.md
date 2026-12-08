@@ -15,7 +15,7 @@ You see the deck through `inspect` (screenshots of the real render). Reasoning a
 Take the author's feedback, or what the render shows, and change the right layer:
 
 - Layout, markup, splits, figure size: edit the section files directly.
-- Wording: give the writer model from `models.md` the slide's content and what must change, and let it write the slide again.
+- Wording: give the writer model from `models.md` the slide's content and what must change, and let it write the slide again (a Herdr terminal, as `models.md` describes).
 - A claim, number or the order of the argument: change `outline.md` (and `brief.md` if the claim is new) first, so they stay the source.
 - A figure: the `diagram` skill again, or `fetch-image`.
 
@@ -28,6 +28,6 @@ Then rebuild and look again. Say when a change is structural rather than folding
 - A figure that reads only at full size needs a simpler figure, not a bigger box.
 - Text a figure could carry.
 
-Run `slop-check` again after a lot of text has changed. A second perspective from the reviewer model in `models.md` before a deck ships is worth asking for.
+Run `slop-check` again after a lot of text has changed. A second perspective from the reviewer model in `models.md` before a deck ships is worth asking for; start it as a Herdr terminal as that file describes.
 
 The author decides when it is done. Publish with `deploy` when they ask.
