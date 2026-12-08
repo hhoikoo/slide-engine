@@ -68,6 +68,26 @@ function resolveLocalUrls(css, slidesDir) {
   )
 }
 
+/**
+ * A theme may build on a sibling theme with an `@extends <name>` comment,
+ * e.g. minimal-dark extends minimal and only overrides tokens. The parent's
+ * CSS (urls resolved against its own folder, its `@theme` name removed) goes
+ * first, the child's `@theme` comment stays on top so Marp reads its name,
+ * and the child's rules follow so they win.
+ */
+function applyExtends(css, themeDir) {
+  const m = css.match(/\/\*\s*@extends\s+([\w-]+)\s*\*\//)
+  if (!m) return css
+  const parentDir = path.resolve(themeDir, '..', m[1])
+  let parentCss = fs.readFileSync(path.join(parentDir, 'theme.css'), 'utf8')
+  parentCss = resolveBaseUrls(parentCss, parentDir)
+  parentCss = applyExtends(parentCss, parentDir)
+  parentCss = parentCss.replace(/\/\*\s*@theme\s+[\w-]+\s*\*\//, '')
+  const head = (css.match(/\/\*\s*@theme\s+[\w-]+\s*\*\//) || [''])[0]
+  const rest = css.replace(head, '').replace(m[0], '')
+  return head + '\n' + parentCss + '\n' + rest
+}
+
 function main() {
   const opts = parseArgs()
   if (!opts.base || !opts.output || !opts.themeDir) {
@@ -77,6 +97,7 @@ function main() {
 
   let baseCss = fs.readFileSync(opts.base, 'utf8')
   baseCss = resolveBaseUrls(baseCss, opts.themeDir)
+  baseCss = applyExtends(baseCss, opts.themeDir)
 
   if (opts.local && fs.existsSync(opts.local)) {
     let localCss = fs.readFileSync(opts.local, 'utf8')

@@ -1,0 +1,63 @@
+/* @theme minimal-dark */
+/* @extends minimal */
+
+/* --------------------------------------------------------------
+   minimal-dark
+
+   The minimal theme with near-white type on a near-black page.
+   Layouts, type and spacing all come from minimal: the build puts
+   minimal's CSS first (engine/scripts/merge-theme.js reads the
+   @extends line above) and this file only swaps the colour tokens.
+   A deck picks it with one front matter line: theme: minimal-dark
+
+   Meaning colours keep their jobs (mark, bad, good) and are lifted
+   in lightness so they read on black.
+   -------------------------------------------------------------- */
+:root {
+    --color-fg: #f2efeb;
+    --color-fg-muted: #aaa49f;
+    --color-fg-subtle: #6f6a66;
+    --color-bg: #0f0e0d;
+    --color-bg-muted: #1e1c1b;
+    --color-rule: #34312f;
+    --color-rule-strong: #f2efeb;
+
+    --color-mark: #6cb4f5;
+    --color-bad: #f4848a;
+    --color-bad-bg: #3a1618;
+    --color-good: #5fd0a4;
+    --color-good-bg: #0f3324;
+}
+
+/* --------------------------------------------------------------
+   Figures. The engine inlines SVG figures, so CSS reaches their
+   shapes. A figure drawn in minimal's palette (themes/minimal/
+   diagram-tokens.json) is mapped colour for colour onto the tokens
+   above: dark boxes become light, white becomes the page, and the
+   meaning colours keep their meaning. A figure that uses
+   currentColor follows the text colour on its own. A raster image
+   is left as it is.
+   -------------------------------------------------------------- */
+section svg {
+    color: var(--color-fg);
+}
+
+section svg [fill="#141110" i], section svg [fill="#000" i], section svg [fill="#000000" i] { fill: var(--color-fg); }
+section svg [stroke="#141110" i], section svg [stroke="#000" i], section svg [stroke="#000000" i] { stroke: var(--color-fg); }
+section svg [fill="#66615e" i] { fill: var(--color-fg-muted); }
+section svg [stroke="#66615e" i] { stroke: var(--color-fg-muted); }
+section svg [fill="#a19c98" i] { fill: var(--color-fg-subtle); }
+section svg [stroke="#a19c98" i] { stroke: var(--color-fg-subtle); }
+section svg [fill="#fff" i], section svg [fill="#ffffff" i], section svg [fill="white" i] { fill: var(--color-bg); }
+section svg [stroke="#fff" i], section svg [stroke="#ffffff" i], section svg [stroke="white" i] { stroke: var(--color-bg); }
+section svg [fill="#f5f4f2" i] { fill: var(--color-bg-muted); }
+section svg [fill="#e4e1de" i] { fill: var(--color-rule); }
+section svg [stroke="#e4e1de" i] { stroke: var(--color-rule); }
+section svg [fill="#0b62b0" i] { fill: var(--color-mark); }
+section svg [stroke="#0b62b0" i] { stroke: var(--color-mark); }
+section svg [fill="#9e1f26" i] { fill: var(--color-bad); }
+section svg [stroke="#9e1f26" i] { stroke: var(--color-bad); }
+section svg [fill="#fcefef" i] { fill: var(--color-bad-bg); }
+section svg [fill="#0b6b4f" i] { fill: var(--color-good); }
+section svg [stroke="#0b6b4f" i] { stroke: var(--color-good); }
+section svg [fill="#e6f7f0" i] { fill: var(--color-good-bg); }
