@@ -19,7 +19,7 @@ make html DIR=presentations/pNNN
 make pdf  DIR=presentations/pNNN
 ```
 
-The theme comes from the deck's `theme:` front matter, `minimal` by default. Use Node 24.
+The theme comes from the deck's `theme:` front matter, `minimal-dark` by default; `theme: minimal` gives the light version. Use Node 24.
 
 ## Working with agents
 
