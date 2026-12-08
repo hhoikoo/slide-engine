@@ -176,6 +176,22 @@ section p {
     margin: 0 0 0.7em;
 }
 
+/* Safety net against one or two words alone on the last line. An explicit
+   <br> in the source still breaks where the author put it. */
+section h1,
+section h2,
+section h3,
+section h4,
+section h5,
+section h6 {
+    text-wrap: balance;
+}
+
+section p,
+section li {
+    text-wrap: pretty;
+}
+
 section strong {
     font-weight: 700;
     color: inherit;
