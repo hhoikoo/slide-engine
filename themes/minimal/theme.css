@@ -277,17 +277,6 @@ section li > ul > li {
     margin-top: 0.3em;
 }
 
-section ul.check-list > li::before,
-section div.check-list ul > li::before {
-    content: "\2713";
-    width: auto;
-    height: auto;
-    top: 0;
-    left: 0;
-    background: none;
-    color: var(--color-good);
-    font-weight: 700;
-}
 
 /* --------------------------------------------------------------
    Code
@@ -329,7 +318,13 @@ section h3 code {
     font-size: 0.92em;
 }
 
-/* highlight.js tokens, kept to three tones. */
+/* highlight.js tokens, kept to three tones. Any token class not
+   named below (subst, tag, symbol...) takes the text colour, so
+   Marp's default syntax colours never show through. */
+section pre [class*="hljs-"] {
+    color: var(--color-fg);
+}
+
 section pre .hljs-comment,
 section pre .hljs-quote {
     color: var(--color-fg-subtle);
@@ -439,24 +434,6 @@ section mjx-container svg {
     margin: 0 !important;
 }
 
-section .image-stack,
-section .image-roll {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--image-gap, 24px);
-    figure { margin: 0; flex: 0 1 auto; min-width: 0; min-height: 0; }
-    svg, img { width: auto; height: auto; }
-}
-
-section .image-stack {
-    flex-direction: column;
-}
-
-section .image-roll {
-    flex-direction: row;
-}
-
 /* --------------------------------------------------------------
    A slide whose only body is one image fills what is left of the
    canvas, with or without a title. No class needed. :has() cannot
@@ -465,8 +442,7 @@ section .image-roll {
    carry an inline height:auto from the engine, so the fill rules
    need !important to win.
    -------------------------------------------------------------- */
-section:not(:has(> ul, > ol, > table, > pre, > blockquote, > h3, > div:not(.progress-track))) > p:only-of-type:has(> img:only-child, > svg:only-child),
-section.figure-center > p:has(> img, > svg) {
+section:not(:has(> ul, > ol, > table, > pre, > blockquote, > h3, > div:not(.progress-track))) > p:only-of-type:has(> img:only-child, > svg:only-child) {
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -474,8 +450,7 @@ section.figure-center > p:has(> img, > svg) {
     justify-content: center;
 }
 
-section:not(:has(> ul, > ol, > table, > pre, > blockquote, > h3, > div:not(.progress-track))) > p:only-of-type > :is(img, svg):only-child,
-section.figure-center > p > :is(img, svg) {
+section:not(:has(> ul, > ol, > table, > pre, > blockquote, > h3, > div:not(.progress-track))) > p:only-of-type > :is(img, svg):only-child {
     width: 100% !important;
     height: 100% !important;
     max-width: 100% !important;
@@ -623,11 +598,12 @@ section.bg-dark::after {
 }
 
 /* --------------------------------------------------------------
-   two-col / three-col: explicit <div> columns. The title, when
-   present, spans every column.
+   two-col: two explicit <div> columns of the same kind, text and
+   text or figure and figure. A text and figure pair is not a
+   layout here: it looks right only when the figure happens to be
+   tall. The title, when present, spans both columns.
    -------------------------------------------------------------- */
-section.two-col,
-section.three-col {
+section.two-col {
     display: grid;
     grid-template-columns: var(--cols, 1fr 1fr);
     grid-auto-rows: auto;
@@ -635,80 +611,60 @@ section.three-col {
     align-content: start;
 }
 
-section.three-col {
-    grid-template-columns: var(--cols, 1fr 1fr 1fr);
-    column-gap: var(--col-gap, 44px);
-}
-
-section.two-col > :is(h2, h6, blockquote),
-section.three-col > :is(h2, h6, blockquote) {
+section.two-col > :is(h2, h6, blockquote) {
     grid-column: 1 / -1;
 }
 
-section.two-col > div,
-section.three-col > div {
+section.two-col > div {
     min-width: 0;
 }
 
-/* --------------------------------------------------------------
-   side-by-side: text <div> plus <div class="image">.
-   Add left-image or right-image for the order.
-   -------------------------------------------------------------- */
-section.side-by-side {
-    display: grid;
-    grid-template-columns: var(--cols, 1fr 1fr);
+/* Two figures: the figure row takes the height left under the title
+   and each figure fills its column. */
+section.two-col:has(> div > p > :is(img, svg)) {
     grid-template-rows: minmax(0, 1fr);
-    column-gap: var(--col-gap, 56px);
+    align-content: stretch;
 }
 
-section.side-by-side:has(> h2) {
+section.two-col:has(> div > p > :is(img, svg)):has(> h2) {
     grid-template-rows: auto minmax(0, 1fr);
 }
 
-section.side-by-side > h2 {
-    grid-column: 1 / -1;
+section.two-col:has(> div > p > :is(img, svg)):has(> h6):has(> h2) {
+    grid-template-rows: auto auto minmax(0, 1fr);
 }
 
-section.side-by-side > div:not(.image) {
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: safe center;
-}
-
-section.side-by-side > div.image {
-    min-width: 0;
+section.two-col > div:has(> p > :is(img, svg)) {
     min-height: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    overflow: hidden;
 }
 
-section.side-by-side > div.image p {
-    display: contents;
-}
-
-section.side-by-side > div.image :is(img, svg) {
-    width: 100% !important;
-    max-width: 100%;
-    max-height: 100%;
+section.two-col > div > p:has(> img, > svg) {
+    flex: 1 1 0;
     min-height: 0;
-    height: auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
 }
 
-section.right-image > div:not(.image) { grid-column: 1; }
-section.right-image > div.image { grid-column: 2; }
-section.left-image > div:not(.image) { grid-column: 2; }
-section.left-image > div.image { grid-column: 1; }
+section.two-col > div > p > :is(img, svg) {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain;
+}
 
 /* --------------------------------------------------------------
-   Figure slots. figure-center: one figure fills the slide.
-   figure-caption: figure plus a one or two line caption below.
-   diagram-top: a wide figure over a few bullets.
-   All three work with or without a title.
+   Figure slots. A slide whose only body is one figure needs no
+   class (see above). figure-caption: figure plus a one or two line
+   caption below. diagram-top: a wide figure over a few bullets.
+   Both work with or without a title.
    -------------------------------------------------------------- */
 section.figure-caption > p:has(> img, > svg) {
     flex: 1 1 0;
@@ -770,206 +726,6 @@ section.quote blockquote > p:last-child:not(:first-child) {
     color: var(--color-fg-muted);
     letter-spacing: 0;
     margin-top: 28px;
-}
-
-/* --------------------------------------------------------------
-   split-statement: two <div> columns, then a blockquote as the
-   full-width conclusion line under a single rule.
-   -------------------------------------------------------------- */
-section.split-statement {
-    display: grid;
-    grid-template-columns: var(--cols, 1fr 1fr);
-    column-gap: var(--col-gap, 56px);
-    align-content: start;
-}
-
-section.split-statement > :is(h2, h6) {
-    grid-column: 1 / -1;
-}
-
-section.split-statement > blockquote {
-    grid-column: 1 / -1;
-    border: 0 none;
-    border-top: 2px solid var(--color-rule-strong);
-    padding: 20px 0 0;
-    margin-top: 32px;
-    color: var(--color-fg);
-    font-weight: 700;
-}
-
-/* --------------------------------------------------------------
-   focus: one centred line (blockquote) over a two-column checklist.
-   -------------------------------------------------------------- */
-section.focus > blockquote {
-    border: 0 none;
-    padding: 0;
-    margin: 0 0 40px;
-    font-size: 36px;
-    font-weight: 700;
-    color: var(--color-fg);
-    line-height: 1.3;
-}
-
-section.focus > ul {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 56px;
-    row-gap: 0.55em;
-}
-
-section.focus > ul > li {
-    margin: 0;
-}
-
-section.focus > ul > li::before {
-    content: "\2713";
-    width: auto;
-    height: auto;
-    top: 0;
-    left: 0;
-    background: none;
-    color: var(--color-good);
-    font-weight: 700;
-}
-
-/* --------------------------------------------------------------
-   end-product-list: numbered steps, large muted numerals, no badges.
-   -------------------------------------------------------------- */
-section.end-product-list > ol {
-    list-style: none;
-    padding: 0;
-    counter-reset: step;
-}
-
-section.end-product-list > ol > li {
-    counter-increment: step;
-    position: relative;
-    padding: 0 0 0 72px;
-    margin-top: 28px;
-    min-height: 1.5em;
-}
-
-section.end-product-list > ol > li:first-child {
-    margin-top: 0;
-}
-
-section.end-product-list > ol > li::before {
-    content: counter(step, decimal-leading-zero);
-    position: absolute;
-    left: 0;
-    top: -0.05em;
-    font-size: 1.15em;
-    font-weight: 700;
-    color: var(--color-fg-subtle);
-    font-variant-numeric: tabular-nums;
-}
-
-/* --------------------------------------------------------------
-   four-box: four list items in a 2x2 grid of hairline cells.
-   A leading <b> becomes the cell heading.
-   -------------------------------------------------------------- */
-section.four-box > :is(ul, ol) {
-    flex: 1 1 0;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-auto-rows: 1fr;
-    gap: 0;
-    padding: 0;
-    margin: 0;
-    list-style: none;
-    border-top: 1px solid var(--color-rule);
-    border-left: 1px solid var(--color-rule);
-}
-
-section.four-box > :is(ul, ol) > li {
-    margin: 0;
-    padding: 24px 28px;
-    border-right: 1px solid var(--color-rule);
-    border-bottom: 1px solid var(--color-rule);
-    font-size: 0.86em;
-    line-height: 1.45;
-}
-
-section.four-box > :is(ul, ol) > li::before {
-    display: none;
-}
-
-section.four-box > :is(ul, ol) > li b {
-    display: block;
-    margin-bottom: 8px;
-    font-size: 1.1em;
-}
-
-/* --------------------------------------------------------------
-   big-numbers: div.metrics > div.metric > div.number + div.caption.
-   -------------------------------------------------------------- */
-section.big-numbers {
-    justify-content: center;
-}
-
-section.big-numbers:has(> h2) {
-    justify-content: flex-start;
-}
-
-section.big-numbers .metrics {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 48px;
-}
-
-section.big-numbers:has(> h2) .metrics {
-    margin: auto 0;
-}
-
-section.big-numbers .metric {
-    flex: 1;
-    min-width: 0;
-}
-
-section.big-numbers .number {
-    font-size: 96px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-}
-
-section.big-numbers .caption {
-    font-size: var(--fs-small);
-    color: var(--color-fg-muted);
-    margin-top: 16px;
-    line-height: 1.4;
-}
-
-/* --------------------------------------------------------------
-   timeline: a ul read left to right along one hairline.
-   -------------------------------------------------------------- */
-section.timeline > ul {
-    flex: 0 0 auto;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    column-gap: 32px;
-    margin: auto 0;
-    border-top: 2px solid var(--color-rule-strong);
-    padding-top: 24px;
-}
-
-section.timeline > ul > li {
-    margin: 0;
-    padding: 0;
-    font-size: 0.8em;
-}
-
-section.timeline > ul > li::before {
-    left: 0;
-    top: -33px;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--color-fg);
 }
 
 /* --------------------------------------------------------------

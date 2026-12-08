@@ -52,7 +52,7 @@ make watch   DIR=presentations/pNNN   # rebuild HTML on every source change
 make lint    DIR=presentations/pNNN   # slop-lint from the writing plugin
 ```
 
-The theme comes from the deck's `theme:` front matter in `sections/00.md`, falling back to `minimal`. Passing `THEME=` on the command line overrides the front matter, so do not pass it by habit.
+The theme comes from the deck's `theme:` front matter in `sections/00.md`, falling back to `minimal-dark`. New decks are dark by default; `theme: minimal` gives the light version of the same design. Passing `THEME=` on the command line overrides the front matter, so do not pass it by habit.
 
 marp-cli fails under Node 26. Use Node 24, for example `mise exec node@24.22.2 -- make html DIR=...`.
 
@@ -66,7 +66,8 @@ models.md                which model does which task
 Makefile                 build targets
 docs/                    authoring.md, slide-style.md, guide.md
 engine/                  marp.config.js and build scripts
-themes/minimal/          default theme for new decks
+themes/minimal/          light theme; holds the layouts and the figure palette
+themes/minimal-dark/     default theme for new decks: minimal's layouts in dark colours
 themes/bai-flat/         theme of decks p001 to p017
 fonts/                   shared font files and licences
 presentations/           deck sources, encrypted; index.md maps IDs to names

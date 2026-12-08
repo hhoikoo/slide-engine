@@ -15,7 +15,7 @@ The argument may hold a slide number (all slides when absent) and a deck (`pNNN`
 D=presentations/pNNN
 THEME=$(sed -n 's/^theme:[[:space:]]*//p' $D/sections/00*.md | head -1 | tr -d '"'"'"' ')
 mkdir -p $D/output/screenshots
-THEME_DIR="$PWD/themes/${THEME:-minimal}" mise exec node@24.22.2 -- ./node_modules/.bin/marp --no-stdin \
+THEME_DIR="$PWD/themes/${THEME:-minimal-dark}" mise exec node@24.22.2 -- ./node_modules/.bin/marp --no-stdin \
   --config "$PWD/engine/marp.config.js" \
   --theme-set $D/output/.merged-theme.css --theme $D/output/.merged-theme.css \
   --html --allow-local-files --images png --image-scale 2 \

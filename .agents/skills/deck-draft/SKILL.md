@@ -18,7 +18,7 @@ Do not write the slide text yourself. If the writer cannot run, tell the author 
 
 ## Figures
 
-Draw each hand-built figure with the `diagram` skill, using the deck theme's fonts and colours (`themes/<theme>/theme.css`, `:root`). Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. A figure carries names, not sentences. Get the label text from the writer the same way as slide text: list what each label must name, and place what it returns.
+Draw each hand-built figure with the `diagram` skill. For a `minimal` or `minimal-dark` deck, pass `themes/minimal/diagram-tokens.json` as its token file, so one figure renders in both; for a `bai-flat` deck, use the `:root` colours in `themes/bai-flat/theme.css`. Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. A figure carries names, not sentences. Get the label text from the writer the same way as slide text: list what each label must name, and place what it returns.
 
 ## Check
 

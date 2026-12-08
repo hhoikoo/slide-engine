@@ -57,7 +57,7 @@ The file is encrypted, so descriptions may be concrete.
 ```markdown
 ---
 marp: true
-theme: minimal
+theme: minimal-dark
 paginate: true
 html: true
 header: "Event name"
@@ -84,10 +84,9 @@ Other files hold slides separated by `---`, with no leading `---` in a file. The
 
 - `<!-- _class: name -->` is the first line of its slide. Older decks put a `<!-- _slide: S.n -->` marker before it; the assembler strips those.
 - Leave a blank line before and after every `<div>` inside a slide, or the markdown inside it does not render.
-- Box headers in `four-box` are `<b>Title</b>`, not `**bold**`.
 - Local images use paths relative to the deck. Theme assets use `/assets/...`.
 - Speaker notes are an HTML comment after all slide content.
-- Hand-built SVG figures (the `diagram` skill) take their fonts and colours from the deck's theme: read the `:root` variables in `themes/<theme>/theme.css`. A ```mermaid block also works and is rendered by mermaid-cli; use it for quick or throwaway diagrams.
+- Hand-built SVG figures (the `diagram` skill) use only the palette in `themes/minimal/diagram-tokens.json`; pass it to the linter with `--tokens`. The same file then renders in `minimal` and `minimal-dark`, which maps each palette colour onto its dark token. For a `bai-flat` deck, read the `:root` variables in `themes/bai-flat/theme.css`. A ```mermaid block also works and is rendered by mermaid-cli; use it for quick or throwaway diagrams.
 
 ## Citations
 

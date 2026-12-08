@@ -1,0 +1,18 @@
+{
+ "_about": "Tokens for the diagram plugin's linter (--tokens). Figures for minimal and minimal-dark decks use only these colours, so minimal-dark can map each one onto its dark counterpart.",
+ "fontFamily": "Pretendard, 'Apple SD Gothic Neo', sans-serif",
+ "monoFamily": "D2Coding, Consolas, monospace",
+ "palette": {
+  "#141110": "ink/fg",
+  "#66615e": "ink/muted",
+  "#a19c98": "ink/subtle",
+  "#ffffff": "page/bg",
+  "#f5f4f2": "page/muted",
+  "#e4e1de": "page/rule",
+  "#0b62b0": "mark",
+  "#9e1f26": "bad",
+  "#fcefef": "bad/pale",
+  "#0b6b4f": "good",
+  "#e6f7f0": "good/pale"
+ }
+}

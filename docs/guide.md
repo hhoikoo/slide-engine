@@ -2,7 +2,7 @@
 
 ## 테마
 
-새 덱은 `minimal` 테마를 씁니다. 첫 섹션 파일(`sections/00.md`) front matter에 `theme: minimal`을 적습니다. `make`는 `THEME`를 따로 주지 않으면 이 front matter 값을 읽고, 값이 없으면 `minimal`로 빌드합니다.
+새 덱은 `minimal-dark` 테마를 씁니다. 검은 바탕에 흰 글자입니다. 첫 섹션 파일(`sections/00.md`) front matter에 `theme: minimal-dark`를 적습니다. 흰 바탕이 필요하면 그 줄을 `theme: minimal`로 바꿉니다. 두 테마는 레이아웃이 같고 색만 다릅니다(아래 "minimal-dark" 절). `make`는 `THEME`를 따로 주지 않으면 이 front matter 값을 읽고, 값이 없으면 `minimal-dark`로 빌드합니다.
 
 `bai-flat`은 기존 덱(p001부터 p017까지)이 쓰는 테마이고 그대로 둡니다. 기존 덱의 front matter가 `theme: bai-flat`이라 기본 빌드에서 자동으로 bai-flat이 잡힙니다.
 
@@ -15,7 +15,7 @@
 
 글꼴 파일과 OFL 라이선스 전문은 저장소 `fonts/`에 있고 두 테마 모두 `themes/<테마>/fonts` 링크로 읽습니다. CDN을 쓰지 않으므로 PDF 빌드가 오프라인에서도 같은 글꼴로 나옵니다.
 
-아래 설명은 minimal 기준입니다. bai-flat에만 있는 클래스는 마지막 절에 모았습니다.
+아래 레이아웃 설명은 minimal과 minimal-dark에 똑같이 적용됩니다. 색 이름은 밝은 테마 기준입니다. bai-flat에만 있는 클래스는 마지막 절에 모았습니다.
 
 ## minimal의 기본 규칙
 
@@ -58,7 +58,7 @@ h1 하나만 씁니다. 부제는 제목에 없는 맥락이 있을 때만 h2로
 
 `<!-- _class: two-col -->`
 
-명시적 `<div>` 두 개가 좌우 열입니다. h2가 있으면 두 열 위에 걸칩니다. 비율: `<style scoped>section { --cols: 1fr 2fr; }</style>`
+명시적 `<div>` 두 개가 좌우 열입니다. h2가 있으면 두 열 위에 걸칩니다. 두 열은 같은 종류여야 합니다. 텍스트와 텍스트, 또는 그림과 그림입니다. 그림 두 장이면 각 그림이 제목 아래 남은 높이와 열 너비를 채웁니다. 텍스트와 그림을 나란히 두는 레이아웃은 없습니다. 그림 비율에 따라 어색해지므로 그림 슬라이드에 짧은 캡션(figure-caption)이나 불릿(diagram-top)을 답니다. 비율: `<style scoped>section { --cols: 1fr 2fr; }</style>`
 ```
 <div>
 
@@ -75,132 +75,80 @@ h1 하나만 씁니다. 부제는 제목에 없는 맥락이 있을 때만 h2로
 </div>
 ```
 
-### 6. 3단 분할 (three-col)
-
-`<!-- _class: three-col -->`
-
-two-col과 같은 방식으로 `<div>` 세 개를 씁니다. 비율은 `--cols: 2fr 1fr 1fr`.
-
-### 7. 좌우 텍스트와 그림 (side-by-side)
-
-`<!-- _class: side-by-side right-image -->` 또는 `left-image`
-
-텍스트는 `<div>`, 그림은 `<div class="image">`로 감쌉니다. 그림은 열 높이에 맞춰 줄어듭니다. 비율 기본값은 `1fr 1fr`이고 `--cols`로 바꿉니다.
-```
-<div>
-
-- 텍스트 내용
-
-</div>
-<div class="image">
-
-![alt](images/figures/f00.svg)
-
-</div>
-```
-
-### 8. 그림 한 장 (figure-center)
-
-`<!-- _class: figure-center -->`
-
-그림 하나가 남은 영역을 다 채웁니다. 그림 문단 하나뿐인 슬라이드는 클래스 없이도 같게 그려지므로, 이 클래스는 그림 단계에서 크기 예산을 정하는 표식 역할을 합니다.
-
-### 9. 그림 한 장과 캡션 (figure-caption)
+### 6. 그림 한 장과 캡션 (figure-caption)
 
 `<!-- _class: figure-caption -->`
 
 그림 다음 문단이 캡션이고 그림은 캡션 자리를 뺀 영역을 채웁니다.
 
-### 10. 그림 위, 불릿 아래 (diagram-top)
+### 7. 그림 위, 불릿 아래 (diagram-top)
 
 `<!-- _class: diagram-top -->`
 
 넓고 낮은 그림(흐름, 타임라인)을 위에 두고 불릿 두세 개를 아래에 답니다. 그림 높이는 `--content-h`의 58%까지입니다.
 
-figure-center, figure-caption, diagram-top은 figure slot 클래스입니다. 슬라이드 작성 단계에서 하나를 고르고, 그 선택이 그림 작성 시점의 크기 예산을 정합니다. 그림 크기를 직접 제한할 때는 `--content-h`(제목 없는 슬라이드의 내부 높이, 592px)를 기준으로 계산합니다. vh는 브라우저 창 기준이라 슬라이드 높이와 어긋납니다.
+그림 한 장만 있는 슬라이드는 클래스가 필요 없습니다(기본 규칙 참고). figure-caption과 diagram-top은 figure slot 클래스입니다. 슬라이드 작성 단계에서 클래스 없음, figure-caption, diagram-top 중 하나를 고르고, 그 선택이 그림 작성 시점의 크기 예산을 정합니다. 그림 크기를 직접 제한할 때는 `--content-h`(제목 없는 슬라이드의 내부 높이, 592px)를 기준으로 계산합니다. vh는 브라우저 창 기준이라 슬라이드 높이와 어긋납니다.
 
-### 11. 인용 한 줄 (quote)
+### 8. 인용 한 줄 (quote)
 
 `<!-- _class: quote -->`
 
 blockquote 하나를 상자도 따옴표 글리프도 없이 크게 띄웁니다. 문단이 둘 이상이면 마지막 문단을 출처 줄로 작고 옅게 씁니다.
 
-### 12. 두 열과 결론 한 줄 (split-statement)
-
-`<!-- _class: split-statement -->`
-
-`<div>` 두 개가 위쪽 두 열이고 뒤에 오는 blockquote가 아래 전체 너비 결론 줄입니다. 결론은 굵은 윗선 하나로 가릅니다.
-
-### 13. 한 문장과 체크리스트 (focus)
-
-`<!-- _class: focus -->`
-
-blockquote가 위쪽 큰 문장, ul이 아래 2열 체크 항목입니다.
-
-### 14. 번호형 단계 (end-product-list)
-
-`<!-- _class: end-product-list -->`
-
-ol 항목 왼쪽에 01, 02 형태의 큰 회색 번호를 답니다. 색 배지는 없습니다.
-
-### 15. 2x2 칸 (four-box)
-
-`<!-- _class: four-box -->`
-
-ul이나 ol의 네 항목을 가는 선으로 나눈 2x2 칸에 넣습니다. 항목 첫머리의 `<b>`가 칸 제목입니다.
-
-### 16. 큰 숫자 (big-numbers)
-
-`<!-- _class: big-numbers -->`
-
-`div.metrics` 안에 `div.metric`을 두세 개 넣고 각각 `div.number`와 `div.caption`을 둡니다.
-```
-<div class="metrics">
-<div class="metric">
-<div class="number">94%</div>
-<div class="caption">hit rate</div>
-</div>
-</div>
-```
-
-### 17. 타임라인 (timeline)
-
-`<!-- _class: timeline -->`
-
-ul 항목을 왼쪽에서 오른쪽으로 한 줄 선 위에 놓습니다. 항목 안 줄바꿈은 `<br>`로 넣습니다.
-
-### 18. 목차 (toc)
+### 9. 목차 (toc)
 
 `<!-- _class: toc -->`
 
 h3가 묶음 이름, 그 아래 ul 항목이 한 줄씩입니다. 항목 끝의 인라인 코드(`` `12` ``)가 오른쪽 페이지 번호가 됩니다. minimal은 한 열로만 놓습니다.
 
-### 19. 참고문헌 (references)
+### 10. 참고문헌 (references)
 
 `<!-- _class: references -->`
 
 `engine/scripts/generate-citation-map.js`가 만듭니다. 본문보다 작은 글자로 씁니다.
 
-### 20. 배경 사진 위 흰 글자 (bg-dark)
+### 11. 배경 사진 위 흰 글자 (bg-dark)
 
 `<!-- _class: title bg-dark -->` 또는 `<!-- _class: divider bg-dark -->`
 
 전면 배경은 Marp의 `![bg]`가 그리고 bg-dark는 글자만 흰색으로 돌립니다. 사진은 `![bg brightness:0.45](images/figures/f00.jpg)`처럼 Marp의 brightness 필터로 어둡게 합니다. marp-core가 이 section 배경을 `!important`로 투명하게 고정하므로 CSS 가림막은 깔 수 없습니다.
 
-### 21. 자동 축소 (no-shrink)
+### 12. 자동 축소 (no-shrink)
 
 콘텐츠가 슬라이드를 넘치면 엔진이 최소 65%까지 줄입니다. title, divider에는 적용되지 않습니다. 특정 슬라이드에서 끄려면 `<!-- _class: no-shrink -->`를 씁니다.
 
-보조 클래스: `.check-list`(ul 표식을 체크 표시로), `.image-stack`과 `.image-roll`(그림 여러 장을 세로나 가로로), `.mono`(D2Coding).
+보조 클래스: `.mono`(D2Coding).
+
+## minimal에 없는 레이아웃
+
+아래 모양이 필요해 보이면 클래스 대신 다른 방법을 씁니다. 대칭 목록을 채우게 만드는 레이아웃은 두지 않습니다.
+
+- 숫자 몇 개 강조: 표나 statement 슬라이드
+- 텍스트와 그림 나란히: 그림 슬라이드에 figure-caption이나 diagram-top
+- 2x2 칸, 타임라인, 단계 흐름, 세 기둥: `diagram` 스킬로 그린 그림
+- 번호 단계: 일반 `ol`
+- 그림 세 장 이상: 한 장의 그림으로 합침
+
+## minimal-dark
+
+새 덱의 기본 테마이고 `theme: minimal-dark` 한 줄로 고릅니다. 밝은 버전은 `theme: minimal`입니다. 레이아웃, 글꼴, 간격은 minimal과 같고 색 토큰만 바뀝니다. 바탕은 거의 검정, 글자는 거의 흰색이고 `mark`, `bad`, `good`은 같은 뜻을 유지한 채 어두운 바탕에서 읽히도록 밝게 조정됩니다.
+
+그림은 이렇게 맞춥니다.
+
+- `diagram` 스킬로 그리는 SVG는 `themes/minimal/diagram-tokens.json`의 팔레트만 씁니다. 린터에 `--tokens`로 이 파일을 넘깁니다.
+- 엔진이 SVG를 인라인으로 넣으므로 minimal-dark는 이 팔레트의 색을 하나씩 어두운 쪽 토큰으로 바꿉니다. 검은 상자는 밝은 상자가 되고 흰색은 바탕색이 됩니다. 같은 그림 파일을 두 테마에서 그대로 씁니다.
+- `currentColor`를 쓴 그림은 글자색을 따라갑니다.
+- 팔레트 밖의 색과 사진(래스터 이미지)은 바뀌지 않습니다.
 
 ## bai-flat에만 있는 클래스
 
-기존 덱을 고칠 때만 씁니다. minimal에서는 장식이거나 의미 없는 색이라 뺐습니다.
+기존 덱을 고칠 때만 씁니다. minimal에는 없습니다.
 
 - `swot`: 3x3 표를 사분면 색으로 칠한 SWOT 표
 - `highlight-boxes`: h3를 색 띠 상자로 그리는 강조 상자, `--hbox-color-N`으로 띠 색 지정
 - `appendix`: 상단 바를 파랑으로 바꿔 부록 구간을 표시
-- `end-product-list`의 색 번호 배지, `ep1-text` 같은 강조색 유틸리티
+- `end-product-list`(색 번호 배지 포함), `ep1-text` 같은 강조색 유틸리티
+- minimal에서 뺀 레이아웃: `three-col`, `side-by-side`, `figure-center`, `split-statement`, `focus`, `four-box`, `big-numbers`, `timeline`, `.check-list`, `.image-stack`, `.image-roll`
 - 진행 막대: bai-flat에서만 보이고 minimal은 숨깁니다
 
 ## 빌드
