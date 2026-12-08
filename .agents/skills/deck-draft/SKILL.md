@@ -12,7 +12,7 @@ Read `brief.md`, `outline.md`, `docs/authoring.md`, `docs/slide-style.md` and th
 
 ## Words
 
-The writer model in `models.md` writes every word the audience reads. Give it content to express, never a draft to fix: the brief's audience section, the outline entries for the sections it writes, and the files `models.md` lists. Ask it to write `sections/NN.md` directly, grouping slides into files of a few related slides each. Use the command in `models.md`.
+The writer model in `models.md` writes every word the audience reads. Give it content to express, never a draft to fix: the brief's audience section, the outline entries for the sections it writes, and the files `models.md` lists. Ask it to write `sections/NN.md` directly, grouping slides into files of a few related slides each. Start it as a Herdr terminal as `models.md` describes ("Running another model"): write the input to a prompt file that names the section files to write, spawn with `--template agy-neon`, wait with `hc wait`, then read what it wrote.
 
 Do not write the slide text yourself. If the writer cannot run, tell the author and ask before using another model.
 

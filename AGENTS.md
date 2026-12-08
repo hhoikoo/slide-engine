@@ -8,6 +8,8 @@ This file is the instructions for every agent CLI. `CLAUDE.md` is a symlink to i
 
 Read `models.md` at the start of deck work and follow its division of tasks between models. It names which model plans, researches, reviews and writes, with the exact command for each. It changes when the owner asks; edit it then, and nothing else needs to change.
 
+Run other models (Codex, Neon, any non-Claude CLI) as Herdr terminals started with `/work:spawn`, so the owner can see and drive them. Use the one-shot form only on hosts without Herdr.
+
 ## Making a deck
 
 Three steps, each a skill. Use judgement about when to move on, go back, or skip one for a small change.

@@ -26,6 +26,6 @@ Write `outline.md`: one entry per slide with what it carries, its layout, its fi
 
 ## Review
 
-Go through the brief and outline with the author, with a recommendation on each open point. Alongside, hand `brief.md` and `outline.md` to the reviewer model in `models.md` and ask what is unsupported, missing, out of order or wrong for this audience; bring what it finds into the same conversation. Weigh it as advice. Their pushback is the point of this step. It is done when they agree the brief and structure hold; the next step is `deck-draft`.
+Go through the brief and outline with the author, with a recommendation on each open point. Alongside, hand `brief.md` and `outline.md` to the reviewer model in `models.md` (start it as a Herdr terminal as that file describes, with a prompt that asks it to write its findings to a named file) and ask what is unsupported, missing, out of order or wrong for this audience; bring what it finds into the same conversation. Weigh it as advice. Their pushback is the point of this step. It is done when they agree the brief and structure hold; the next step is `deck-draft`.
 
 Commit messages name the deck by ID only.
