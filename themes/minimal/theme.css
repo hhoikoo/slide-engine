@@ -81,6 +81,11 @@
     --color-bad-bg: #fcefef;
     --color-good: #0b6b4f;
     --color-good-bg: #e6f7f0;
+    --color-brand: #ff8001;
+    --color-brand-bg: #fff1e0;
+    --color-brand-ink: #a14a00;
+    --color-vendor: #4a55c8;
+    --color-vendor-bg: #eceefc;
 
     --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     --font-mono: "D2Coding", "Consolas", monospace;

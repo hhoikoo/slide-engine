@@ -13,6 +13,11 @@
   "#9e1f26": "bad",
   "#fcefef": "bad/pale",
   "#0b6b4f": "good",
-  "#e6f7f0": "good/pale"
+  "#e6f7f0": "good/pale",
+  "#ff8001": "brand",
+  "#fff1e0": "brand/pale",
+  "#a14a00": "brand/ink",
+  "#4a55c8": "vendor",
+  "#eceefc": "vendor/pale"
  }
 }
