@@ -18,7 +18,7 @@ Do not write the slide text yourself. If the writer cannot run, tell the author 
 
 ## Figures
 
-Draw each hand-built figure with the `diagram` skill. For a `minimal` or `minimal-dark` deck, pass `themes/minimal/diagram-tokens.json` as its token file, so one figure renders in both; for a `bai-flat` deck, use the `:root` colours in `themes/bai-flat/theme.css`. Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. A figure carries names, not sentences. Get the label text from the writer the same way as slide text: list what each label must name, and place what it returns.
+Draw each hand-built figure with the `diagram` skill. For a `minimal` or `minimal-dark` deck, pass `themes/minimal/diagram-tokens.json` as its token file, so one figure renders in both; for a `bai-flat` deck, use the `:root` colours in `themes/bai-flat/theme.css`. Fetch outside images with `fetch-image`. Figures are independent, so subagents can draw them in parallel. For an architecture, layer or overview figure, brief the skill with structure, not a list of names: what each component runs on or is part of, which existing part each new one replaces, and the scope the outline states (one cluster when the source names one). A figure that comes back as a stack of bands or a strip of arrows goes back to the skill with that containment. A figure carries names, not sentences. Get the label text from the writer the same way as slide text: list what each label must name, and place what it returns.
 
 ## Check
 
