@@ -20,9 +20,20 @@ The speaker carries the argument out loud. A slide that reads as a complete docu
 
 A slide has no title unless the audience must read one first to follow it, and the outline gives that reason. Figure slides, tables whose header already says what they compare, statement slides and slides continuing the previous point need none; a title there only repeats what the slide shows. When a title is there, it states the point in sentence case, not a category ("Cache key carried a timestamp", not "Key concepts").
 
+## Cover, dividers and closing
+
+In English decks the cover title, each divider title and the closing slide use Title Case ("Cache Design Review", "Thank You"). They name the talk and its parts, where a content title states a point. Everything else stays in sentence case. Korean has no case, so this applies only to English text.
+
+The cover says who is talking and where. Its title carries the event as well as the topic ("Cache Design Review: Spring Sync"), and the presenter's name goes under it. It carries no date, because the event already places the talk in time. Both come from the brief.
+
 ## The audience's side
 
 Every slide answers what this audience cares about and what changes for them, seen from outside. A benefit to whoever installs, runs or builds the product is not their benefit unless they are those people; for a partner it is usually what gets easier for them to integrate or offer their own customers. The brief's audience section says which side to write from.
+
+The same lens decides which facts reach a slide. Two kinds arrive in design documents and briefs as sourced facts and look like content:
+
+- A requirement the builders work to ("debug mode must be off for any release") is a rule for them. Leave it out, or state what it gives the audience ("a test build cannot pass as a release").
+- A non-goal or exclusion ("out of scope: X") goes in only when this audience would otherwise assume X is covered.
 
 ## Each point once
 
@@ -62,6 +73,6 @@ A talk transcript can be wrong or aspirational. Before stating a technical claim
 
 ## Reviewing slide text
 
-A text grader passes a transcribed outline unless it is told what to look for. When running `slop-check` on slides, give it every section file and figure in one run, so a repeated point is visible, the audience section of `brief.md`, and this lens: bullets must be terse fragments, one idea each; flag anything that reads like a transcribed outline note, a full sentence, or a word count a figure could replace; flag a title the slide does not need, a command whose meaning was never given, a list padded to three, a point made on an earlier slide, and a benefit told from the installer's side instead of the audience's.
+A text grader passes a transcribed outline unless it is told what to look for. When running `slop-check` on slides, give it every section file and figure in one run, so a repeated point is visible, the audience section of `brief.md`, and this lens: bullets must be terse fragments, one idea each; flag anything that reads like a transcribed outline note, a full sentence, or a word count a figure could replace; flag a title the slide does not need, a title in the wrong case for its slide, a command whose meaning was never given, a builders' requirement or a non-goal this audience does not need, a list padded to three, a point made on an earlier slide, and a benefit told from the installer's side instead of the audience's.
 
-`make lint` runs `slop-lint` with `engine/slop-lint.json`, which adds `DECK-01` for a command or flag in a bullet or table cell. Its `STR-18` flags a "no X" point found on more than one slide or figure.
+`make lint` runs `slop-lint` with `engine/slop-lint.json`, which adds `DECK-01` for a command or flag in a bullet or table cell. Its `STR-18` flags a "no X" point found on more than one slide or figure. `FMT-02` flags a Title Case heading; on the cover, a divider or the closing slide that is the house style, so leave it.

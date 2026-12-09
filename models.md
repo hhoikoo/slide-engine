@@ -15,6 +15,7 @@ Neon gets content to express and writes the words itself. Never hand it a draft 
 
 - the claims and numbers each slide must carry, in order, with their sources
 - who the audience is, what they already know and what they care about (from `brief.md`)
+- the presenter's name and the event, for the cover
 - the whole outline with the sections it writes marked, so it can see what other slides already say
 - the layout of each slide (class, figure, and a title only where the outline gives a reason for one)
 - `docs/slide-style.md`, `docs/guide.md` and `docs/authoring.md` from this repo
