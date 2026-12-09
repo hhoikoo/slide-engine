@@ -12,7 +12,7 @@ Read `brief.md`, `outline.md`, `docs/authoring.md`, `docs/slide-style.md` and th
 
 ## Words
 
-The writer model in `models.md` writes every word the audience reads. Give it content to express, never a draft to fix: the brief's audience section, the outline entries for the sections it writes, and the files `models.md` lists. Ask it to write `sections/NN.md` directly, grouping slides into files of a few related slides each. Start it as a Herdr terminal as `models.md` describes ("Running another model"): write the input to a prompt file that names the section files to write, spawn with `--template agy-neon`, wait with `hc wait`, then read what it wrote.
+The writer model in `models.md` writes every word the audience reads. Give it content to express, never a draft to fix: the brief's audience section, the whole outline with the sections it writes marked (so it sees what other slides already say), and the files `models.md` lists. Ask it to write `sections/NN.md` directly, grouping slides into files of a few related slides each. Start it as a Herdr terminal as `models.md` describes ("Running another model"): write the input to a prompt file that names the section files to write, spawn with `--template agy-neon`, wait with `hc wait`, then read what it wrote.
 
 Do not write the slide text yourself. If the writer cannot run, tell the author and ask before using another model.
 
@@ -24,7 +24,7 @@ Draw each hand-built figure with the `diagram` skill. For a `minimal` or `minima
 
 1. If the deck cites research, run the citation script from `docs/authoring.md` first, so the render shows the citations.
 2. `make html DIR=presentations/pNNN` (Node 24, see AGENTS.md) must build.
-3. Run `slop-check` on the section files with the lens in `docs/slide-style.md`.
+3. Run `make lint DIR=presentations/pNNN`, then `slop-check` on all section files and figures together with the lens in `docs/slide-style.md`.
 4. Look at the render with `inspect`.
 
 For a wording problem, give the writer the slide's content and what must change, and let it write the slide again. Fix markup and layout yourself.
