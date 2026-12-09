@@ -25,6 +25,7 @@ Then rebuild and look again. Say when a change is structural rather than folding
 
 - Density: past two or three fragments, or shrunk to fit, a slide wants cutting or splitting.
 - Titles that the slide does not need, or a missing one the audience must read first.
+- A point already made on an earlier slide, a command the audience was never told the meaning of, and benefits told from the installer's side.
 - A figure that reads only at full size needs a simpler figure, not a bigger box.
 - Text a figure could carry.
 

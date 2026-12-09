@@ -1,0 +1,1 @@
+{"checks": [{"code": "DECK-01", "level": "WARN", "message": "command or flag on a slide: say what it does on this or an earlier slide, or describe the act instead", "pattern": "`(?:-{1,2}[A-Za-z][^`]*|[a-z][\\w.-]* +-{0,2}[a-z][^`]*)`", "scope": "raw"}]}

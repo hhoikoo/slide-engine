@@ -14,8 +14,9 @@ Which model does which part of deck work. The owner changes this when their pref
 Neon gets content to express and writes the words itself. Never hand it a draft to fix. Its input is:
 
 - the claims and numbers each slide must carry, in order, with their sources
-- who the audience is and what they already know (from `brief.md`)
-- the layout of each slide (class, figure, whether it has a title)
+- who the audience is, what they already know and what they care about (from `brief.md`)
+- the whole outline with the sections it writes marked, so it can see what other slides already say
+- the layout of each slide (class, figure, and a title only where the outline gives a reason for one)
 - `docs/slide-style.md`, `docs/guide.md` and `docs/authoring.md` from this repo
 - the `prose-rules` skill from the `writing` plugin. agy sees it when the plugin is installed (`agy plugin list`). Otherwise pass the path of `plugins/writing/skills/prose-rules/SKILL.md` in an agent-marketplace checkout.
 

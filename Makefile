@@ -37,7 +37,7 @@ help:
 	@echo "  pdf              Build PDF slides"
 	@echo "  html-wl          Build whitelabel HTML slides"
 	@echo "  pdf-wl           Build whitelabel PDF slides"
-	@echo "  lint             Run slop-lint (writing plugin) over the deck's sections"
+	@echo "  lint             Run slop-lint (writing plugin) over the deck's sections and figures"
 	@echo "  watch            Rebuild HTML on every change to sections/ or images/"
 	@echo "  clean            Remove output/ and assembled slides.md"
 	@echo ""
@@ -89,7 +89,7 @@ check-dir:
 
 lint: check-dir
 	@command -v slop-lint >/dev/null 2>&1 || (echo "slop-lint not on PATH: install the writing plugin, or run its bin/slop-lint directly" && exit 2)
-	slop-lint "$(DIR)"/sections/*.md
+	slop-lint --config engine/slop-lint.json "$(DIR)"/sections/*.md $(wildcard $(DIR)/images/figures/*.svg)
 
 watch: check-dir
 	@bash "$(SCRIPTS)/watch.sh" "$(DIR)" "$(THEME)"

@@ -21,7 +21,7 @@ Every name is opaque because paths are public (see AGENTS.md, Privacy). Decks p0
 
 ### brief.md
 
-Prose. Who is in the room and what they already know; what the talk is for; the one thing the audience should leave with; every claim the deck makes, each with its source (`rNN`, a URL, or "author"); constraints (language, event name for the `header:` line, length in minutes); open questions. A claim without a source is an open question until it has one.
+Prose. Who is in the room, what they already know, what they care about and what changes for them from their side (not the side of whoever installs or runs the product); what the talk is for; the one thing the audience should leave with; every claim the deck makes, each with its source (`rNN`, a URL, or "author"); constraints (language, event name for the `header:` line, length in minutes); open questions. A claim without a source is an open question until it has one.
 
 ### outline.md
 
@@ -31,11 +31,11 @@ One entry per slide, in order. The heading is an internal label, never slide tex
 ## 4. Why the cache missed
 - carries: key held a request timestamp; every request missed; p99 1.4 s -> 90 ms after removing it
 - source: r02
-- layout: two-col, title
+- layout: two-col
 - figure: f03
 ```
 
-`carries` holds the facts and numbers as notes, not slide copy. `layout` names a class from `docs/guide.md` and says `title` only when the slide needs one. `source` and `figure` are optional.
+`carries` holds the facts and numbers as notes, not slide copy: as many as the source supports, each point on one slide only, and a command as what it does rather than its syntax. `layout` names a class from `docs/guide.md`. A slide has no title unless the entry adds `title: <why the audience must read it first>`; the writer gives a title only where that line is. `source` and `figure` are optional.
 
 ### images/figures/INDEX.md
 

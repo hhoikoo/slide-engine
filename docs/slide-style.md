@@ -16,9 +16,21 @@ The speaker carries the argument out loud. A slide that reads as a complete docu
 - Figures carry minimal text: names in boxes, no sentences. A figure should speak for itself, so its slide can drop the title.
 - A slide that only fits after auto-shrink is two slides.
 
-## Titles are optional
+## Titles are off by default
 
-Give a slide a title only when the audience must read it first to follow the slide. A figure slide, a statement slide or a slide continuing the previous point usually needs none. When a title is there, it states the point in sentence case, not a category ("Cache key carried a timestamp", not "Key concepts").
+A slide has no title unless the audience must read one first to follow it, and the outline gives that reason. Figure slides, tables whose header already says what they compare, statement slides and slides continuing the previous point need none; a title there only repeats what the slide shows. When a title is there, it states the point in sentence case, not a category ("Cache key carried a timestamp", not "Key concepts").
+
+## The audience's side
+
+Every slide answers what this audience cares about and what changes for them, seen from outside. A benefit to whoever installs, runs or builds the product is not their benefit unless they are those people; for a partner it is usually what gets easier for them to integrate or offer their own customers. The brief's audience section says which side to write from.
+
+## Each point once
+
+A point appears once in the deck, on the slide where it matters most. Selling points and things the design avoids are the usual repeats. Later slides build on the point instead of restating it, and figure labels do not echo bullets. A list carries as many items as the facts: three bullets made up to fill a slide read as filler to an expert audience.
+
+## Commands and code
+
+A command, flag or code name means nothing to an audience that has not seen it run. Show one only when the same or an earlier slide says what it does. Otherwise say what it does in words ("the client checks the server's identity before sending data"), which is what most audiences need anyway.
 
 ## One line, or two on purpose
 
@@ -50,4 +62,6 @@ A talk transcript can be wrong or aspirational. Before stating a technical claim
 
 ## Reviewing slide text
 
-A text grader passes a transcribed outline unless it is told what to look for. When running `slop-check` on slides, give it this lens: bullets must be terse fragments, one idea each; flag anything that reads like a transcribed outline note, a full sentence, or a word count a figure could replace.
+A text grader passes a transcribed outline unless it is told what to look for. When running `slop-check` on slides, give it every section file and figure in one run, so a repeated point is visible, the audience section of `brief.md`, and this lens: bullets must be terse fragments, one idea each; flag anything that reads like a transcribed outline note, a full sentence, or a word count a figure could replace; flag a title the slide does not need, a command whose meaning was never given, a list padded to three, a point made on an earlier slide, and a benefit told from the installer's side instead of the audience's.
+
+`make lint` runs `slop-lint` with `engine/slop-lint.json`, which adds `DECK-01` for a command or flag in a bullet or table cell. Its `STR-18` flags a "no X" point found on more than one slide or figure.

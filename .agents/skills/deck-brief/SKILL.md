@@ -18,11 +18,13 @@ For an existing deck, read what it has first and work from there.
 
 ## Brief
 
-Write a first sketch from what the author has said, before any research. A sketch written after research hides which parts were guessed. Then list every claim without a source and resolve each: research (the `research` skill keeps a source as `rNN`; a Sonnet subagent answers a question), or the author when it is their call. Never fill a gap with a plausible guess.
+Write a first sketch from what the author has said, before any research. The audience section says what this audience cares about and what changes for them from outside; ask the author when that is unclear, since every slide is written from that side. A sketch written after research hides which parts were guessed. Then list every claim without a source and resolve each: research (the `research` skill keeps a source as `rNN`; a Sonnet subagent answers a question), or the author when it is their call. Never fill a gap with a plausible guess.
 
 ## Structure
 
-Write `outline.md`: one entry per slide with what it carries, its layout, its figure and whether it needs a title (`docs/slide-style.md`). Look for slides a figure would say better and allocate figures in `images/figures/INDEX.md`. Length follows the material, not a slide count.
+Write `outline.md`: one entry per slide with what it carries, its layout and its figure, in the shape `docs/authoring.md` gives. A slide has no title unless its entry gives the reason one is needed. Look for slides a figure would say better and allocate figures in `images/figures/INDEX.md`. Length follows the material, not a slide count.
+
+The writer expresses what the outline gives it, so the outline meets the same bar as slide text (`docs/slide-style.md`, `prose-rules`): each point on one slide, lists as long as the facts, benefits from the audience's side, and a command written as what it does.
 
 ## Review
 
