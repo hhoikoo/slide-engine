@@ -27,6 +27,11 @@
     --color-bad-bg: #3a1618;
     --color-good: #5fd0a4;
     --color-good-bg: #0f3324;
+    --color-brand: #ff8001;
+    --color-brand-bg: #3a2108;
+    --color-brand-ink: #ffa34d;
+    --color-vendor: #a3abf7;
+    --color-vendor-bg: #1b1e45;
 }
 
 /* --------------------------------------------------------------
@@ -61,3 +66,11 @@ section svg [fill="#fcefef" i] { fill: var(--color-bad-bg); }
 section svg [fill="#0b6b4f" i] { fill: var(--color-good); }
 section svg [stroke="#0b6b4f" i] { stroke: var(--color-good); }
 section svg [fill="#e6f7f0" i] { fill: var(--color-good-bg); }
+section svg [fill="#ff8001" i] { fill: var(--color-brand); }
+section svg [stroke="#ff8001" i] { stroke: var(--color-brand); }
+section svg [fill="#fff1e0" i] { fill: var(--color-brand-bg); }
+section svg [fill="#a14a00" i] { fill: var(--color-brand-ink); }
+section svg [stroke="#a14a00" i] { stroke: var(--color-brand-ink); }
+section svg [fill="#4a55c8" i] { fill: var(--color-vendor); }
+section svg [stroke="#4a55c8" i] { stroke: var(--color-vendor); }
+section svg [fill="#eceefc" i] { fill: var(--color-vendor-bg); }
