@@ -37,6 +37,12 @@ with no connector to it waits for the step's connectors, as one tier. The
 lowest tier of a step is 0, so the first part never waits for a link that
 is not there.
 
+An object is a box with the texts inside it (two or more texts, or a box with
+data-key="name"). It is told from another by that name, not by its place: a new
+box is never the repaint of a different old box that sat in the same slot, the
+box and its texts stay one group, and a box that arrives with the same name in
+another place is a move of the whole object.
+
 A move cannot come from a diff, so the script warns on stderr when a text
 leaves one place and the same text arrives at another, and prints a CSS
 stub with the keyframes for the move.
@@ -272,22 +278,72 @@ def text_of(ln):
     return t or None
 
 
+def objects_of(items):
+    """Objects of one step: a box with the texts inside it.
+
+    Returns {line key: (index, identity)}. The identity of an object is the
+    data-key of its box when it has one, else the first text inside it when it
+    holds two or more (a name and a value), so an object is told from another by
+    what it says, not by where it sits, while a value that changes under the same
+    name leaves it the same object. A text belongs to the smallest box that holds
+    its anchor point. A box with one text and no data-key is no object: its text
+    swaps in place, and a text that changes place is a move of that text.
+    """
+    boxes = []
+    for i, ln in enumerate(items):
+        if ln.strip().startswith("<rect"):
+            b = bbox(ln)
+            if b:
+                boxes.append((i, b, (b[2] - b[0]) * (b[3] - b[1])))
+    inside_of = {}
+    for i, ln in enumerate(items):
+        if not ln.strip().startswith("<text"):
+            continue
+        x, y = num(ln, "x"), num(ln, "y")
+        if x is None or y is None:
+            continue
+        cands = [b for b in boxes if b[1][0] <= x <= b[1][2] and b[1][1] <= y <= b[1][3]]
+        if cands:
+            inside_of.setdefault(min(cands, key=lambda b: b[2])[0], []).append(i)
+    info = {}
+    for bi, tis in inside_of.items():
+        if len(tis) > 6:  # a panel or background, not a labelled box
+            continue
+        box = items[bi]
+        ident = attr(box, "data-key") or (text_of(items[tis[0]]) if len(tis) > 1 else None)
+        if not ident:
+            continue
+        for i in [bi] + tis:
+            info[key(items[i])] = (bi, ident)
+    return info
+
+
 class Row:
-    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep", "pair")
+    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep", "pair", "obj", "okey")
 
     def __init__(self, line, at, until=None):
         self.line, self.at, self.until = line, at, until
         self.hold = self.wait = self.rep = False
         self.move = None
         self.pair = None  # on a held old part: the new part that repaints it
+        self.obj = self.okey = None  # the object (box and its text) it belongs to, and that object's identity
 
 
 def main(out, files):
     steps = [body(lines_of(f)) for f in files]
     n = len(steps)
     head, last, tail = steps[-1]
-    keysets = [set(key(l) for l in items) for _, items, _ in steps]
-    last_keys = [key(l) for l in last]
+    objinfo = [objects_of(items) for _, items, _ in steps]
+
+    def ekey(s, ln):
+        """A line's identity in step s: the line, and the object it belongs to there. The
+        same box line under another object is another element, so a box that stays in
+        place while the thing it holds changes is replaced with it, not shared."""
+        got = objinfo[s].get(key(ln))
+        return key(ln) + ("\x00" + got[1] if got else "")
+
+    keysets = [set(ekey(s, l) for l in items) for s, (_, items, _) in enumerate(steps)]
+    last_keys = [ekey(n - 1, l) for l in last]
 
     # stays of an element: maximal runs of steps it is present in; the run
     # that reaches the last step is the element itself, earlier runs are ghosts
@@ -307,7 +363,7 @@ def main(out, files):
     seen_runs = set()
     for s, (_, items, _) in enumerate(steps):
         for idx, ln in enumerate(items):
-            k = key(ln)
+            k = ekey(s, ln)
             for a, b in runs_of(k):
                 if a != s or b is None or (k, a) in seen_runs:
                     continue
@@ -317,8 +373,8 @@ def main(out, files):
                 else:
                     anchor = len(last)  # next line after it that survives to the end
                     for nxt in items[idx + 1:]:
-                        if key(nxt) in last_keys:
-                            anchor = last_keys.index(key(nxt))
+                        if ekey(s, nxt) in last_keys:
+                            anchor = last_keys.index(ekey(s, nxt))
                             break
                 ghosts.append((anchor, ln, a, b))
 
@@ -326,11 +382,16 @@ def main(out, files):
     for i, ln in enumerate(last):
         for g in [g for g in ghosts if g[0] == i]:
             rows.append(Row(g[1], g[2], g[3]))
-        k = key(ln)
+        k = ekey(n - 1, ln)
         final_start = [a for a, b in runs_of(k) if b is None][0]
         rows.append(Row(ln, final_start, None))
     for g in [g for g in ghosts if g[0] == len(last)]:
         rows.append(Row(g[1], g[2], g[3]))
+
+    for r in rows:
+        got = objinfo[r.at].get(key(r.line))
+        if got:
+            r.obj, r.okey = (r.at, got[0]), got[1]
 
     # replacements: what leaves at step k and what arrives at step k
     warnings, stubs = [], []
@@ -338,10 +399,29 @@ def main(out, files):
     for k in range(1, n):
         leaving = [r for r in rows if r.until == k]
         arriving = [r for r in rows if r.at == k]
-        # same shape, new paint: a colour transition, not a dip
+        # an object that leaves one place and arrives at another: a move of the whole
+        # object, so the box travels with its text
+        for okey in {r.okey for r in leaving if r.okey}:
+            olds_o = [r for r in leaving if r.okey == okey and r.move is None]
+            news_o = [r for r in arriving if r.okey == okey and r.move is None]
+            if not olds_o or not news_o:
+                continue
+            ob = next((bbox(r.line) for r in olds_o if r.line.strip().startswith("<rect")), None)
+            nb = next((bbox(r.line) for r in news_o if r.line.strip().startswith("<rect")), None)
+            if not ob or not nb or (abs(ob[0] - nb[0]) < 2 and abs(ob[1] - nb[1]) < 2):
+                continue
+            moved += 1
+            for r in olds_o + news_o:
+                r.move = str(moved)
+            label = " ".join(t for t in (text_of(r.line) for r in news_o) if t)
+            warnings.append(f'merge_steps: move? "{label}" (a box and its text) leaves at step {k} and arrives elsewhere in the same step; '
+                            f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")
+            stubs.append((moved, label, k, ob[0] - nb[0], ob[1] - nb[1]))
+        # same shape, new paint: a colour transition, not a dip. Only the same object
+        # repaints: a box that says something else is a different thing in the same place.
         for old in leaving:
             for new in arriving:
-                if new is old or new.hold or old.hold:
+                if new is old or new.hold or old.hold or old.move or new.move or old.okey != new.okey:
                     continue
                 if shape_key(old.line) == shape_key(new.line) and key(old.line) != key(new.line):
                     old.hold = True
@@ -354,7 +434,7 @@ def main(out, files):
         # a different thing in the same place waits for the old one to go
         olds = [r for r in leaving if not r.hold]
         for new in arriving:
-            if new.rep or is_link(new.line):
+            if new.rep or new.move or is_link(new.line):
                 continue
             nb = bbox(new.line)
             if any(overlap_ratio(nb, bbox(o.line)) > 0.3 for o in olds if not is_link(o.line)):
@@ -362,7 +442,7 @@ def main(out, files):
         # the same text leaves one place and arrives at another: a move
         for old in leaving:
             t = text_of(old.line)
-            if not t or old.hold:
+            if not t or old.hold or old.move:
                 continue
             for new in arriving:
                 if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and new.move is None:
@@ -395,7 +475,7 @@ def main(out, files):
             i += 1
             continue
         j = i
-        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair:
+        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair and rows[j].obj == r0.obj and rows[j].move == r0.move:
             j += 1
         run = []
         for r in rows[i:j]:

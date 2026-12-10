@@ -165,6 +165,28 @@ def main():
     root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), '<text x="60" y="100" font-size="30" text-anchor="middle" fill="#fff">35</text>']])
     check("same text at the same place is no move", "move?" not in err and not any(g.get("data-move") for g in groups(root)), err)
 
+    # objects: a box with its text is one thing. A, B, C, D in slots 0 to 3; then A and B go
+    # and C, D are drawn again in slots 0 and 1.
+    def card(x, name, num, extra=""):
+        return [f'<rect x="{x}" y="100" width="150" height="60" fill="#f5f4f2" stroke="#141110"{extra}/>',
+                f'<text x="{x + 75}" y="125" font-size="20" text-anchor="middle" fill="#141110">{name}</text>',
+                f'<text x="{x + 75}" y="150" font-size="18" text-anchor="middle" fill="#66615e">{num}</text>']
+    before = card(0, "A", "100") + card(160, "B", "150") + card(320, "C", "300") + card(480, "D", "250")
+    after = card(0, "C", "300") + card(160, "D", "250")
+    root, out, err = merge([before, after])
+    gs = groups(root)
+    texts_of = lambda g: sorted("".join(e.itertext()) for e in g if e.tag == NS + "text")
+    new_groups = [g for g in gs if g.get("data-at") == "1"]
+    check("each box and its text stay one group", all(len([e for e in g if e.tag == NS + "rect"]) == len(texts_of(g)) // 2 for g in new_groups) and all(texts_of(g) in (["250", "D"], ["300", "C"]) for g in new_groups), str([texts_of(g) for g in new_groups]))
+    check("a new box is not a repaint of a different old box", not any(g.get("data-hold") for g in gs), str([g.attrib for g in gs if g.get("data-hold")]))
+    moved = [g for g in gs if g.get("data-move")]
+    check("a labelled box that reaches another slot is a move of the whole object", sorted(texts_of(g) for g in moved) == [["250", "D"], ["250", "D"], ["300", "C"], ["300", "C"]] and all(any(e.tag == NS + "rect" for e in g) for g in moved), str([(g.attrib, texts_of(g)) for g in moved]))
+    check("the stub carries the slot offset", "translate(320px, 0px)" in out and "translate(320px" in out, out)
+    # an explicit key pairs a box whose text changes: same key, same place, new text is a repaint
+    keyed = lambda t: card(0, t, "1", ' data-key="k1"')
+    root, out, err = merge([keyed("A"), keyed("B")])
+    check("a data-key pairs objects whose text differs", "move?" not in err, err)
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))

@@ -180,12 +180,22 @@ def main(paths):
     bad = 0
     for p in paths:
         if p.endswith(".png"):
-            share = png_opaque_share(p)
+            try:
+                share = png_opaque_share(p)
+            except OSError as error:
+                print(f"{p}: cannot read the poster ({error.strerror or error})")
+                bad += 1
+                continue
             if share is not None and share < 0.005:
                 print(f"{p}: poster is empty ({share:.2%} of pixels drawn): end the scene on the finished figure")
                 bad += 1
             continue
-        src = open(p, encoding="utf-8").read()
+        try:
+            src = open(p, encoding="utf-8").read()
+        except OSError as error:
+            print(f"{p}: cannot read the file ({error.strerror or error})")
+            bad += 1
+            continue
         rules = PY_RULES if p.endswith(".py") else CSS_RULES
         if p.endswith(".py") and ("house_style" in p or "house_math" in p):
             continue

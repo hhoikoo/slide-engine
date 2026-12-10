@@ -56,6 +56,9 @@ check("a --d on parts of every step is flagged", 2 in lines and "--d-extra" in o
 check("transition-delay on a stepped part is flagged", 3 in lines, out)
 check("--d under a step selector, the back rule, --d-extra and an unstepped delay pass", lines == [2, 3], out)
 
+rc, out = lint("/nonexistent/poster.png")
+check("a missing poster is a finding, not a crash", rc == 1 and "Traceback" not in out and "cannot read" in out, out)
+
 d = tempfile.mkdtemp()
 png(os.path.join(d, "empty.png"), 40, 20, 0)
 png(os.path.join(d, "full.png"), 40, 20, 10)
