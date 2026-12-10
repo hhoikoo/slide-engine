@@ -836,14 +836,18 @@ section.references ul > li::before {
    step's connector graph: a link from a shown part is 0, the part it points at
    is 1, a link that leaves that part is 2, and so on. Each tier waits one
    link-draw for the one before, so a box never shows before its arrowhead
-   lands. A caption comes after the caption it replaces has left. */
-section :where([data-at]:has(> .cap), .cap[data-at]) { --d: var(--m-exit); }
-section [data-tier] { --d: calc(var(--m-after-link) * var(--t, 0)); }
+   lands. A caption comes after the caption it replaces has left.
+   --d-extra is the deck's own addition: a part that must come later than its
+   tier sets --d-extra on itself (for example from its data-d), and it adds to
+   the tier and wait delays instead of replacing them. Do not set --d or
+   transition-delay for that: either one drops the waits (lint.py flags it). */
+section :where([data-at]:has(> .cap), .cap[data-at]) { --d: calc(var(--m-exit) + var(--d-extra, 0s)); }
+section [data-tier] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--d-extra, 0s)); }
 /* A replacement arrives once the part it replaces has left */
-section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit)); }
+section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit) + var(--d-extra, 0s)); }
 
 /* Going back a step: what leaves fades at once, with no tier delay */
-section[data-motion-dir="back"] [data-tier] { --d: 0s; }
+section[data-motion-dir="back"] [data-tier], section[data-motion-dir="back"] [data-wait] { --d: 0s; }
 
 /* A state that a later step replaces (data-until) leaves faster than the
    new one arrives, whatever it is: a connector, a caption, a box. The engine

@@ -147,9 +147,10 @@ mise exec node@24.22.2 -- make html DIR=engine/test/steps
 mise exec node@24.22.2 -- node engine/test/steps/check.js
 python3 engine/motion-tools/test_merge_steps.py
 python3 engine/motion-tools/test_lint.py
+engine/motion-tools/regress.sh main /path/to/gallery   # merge every gallery series on main and here; exit 1 when a static part becomes a replaced part
 ```
 
-The test deck covers the engine rules: tier delays along a chain of links, a replaced caption, a repainted box, going back, print, video and `record.cjs`. Add a slide to it for each new rule.
+The test deck covers the engine rules: tier delays along a chain of links, a replaced caption, a repainted box, going back, entering a slide backwards or by link without a fade from a stale step, a deck's `--d-extra`, print, video and `record.cjs`. Add a slide to it for each new rule.
 
 ## Citations
 

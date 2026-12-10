@@ -152,6 +152,121 @@ def main():
     root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), label(60, 100, "35"), label(160, 100, "36")]])
     check("no move, no warning", "move?" not in err and out.strip().startswith("/*") is False)
 
+    # same text at the same place with a new fill, weight or delay hint is a repaint, not a move
+    def styled(fill, weight, d):
+        return f'<text data-d="{d}" x="60" y="110" font-size="22" font-weight="{weight}" text-anchor="start" fill="{fill}">S1</text>'
+    root, out, err = merge([[rect(20, 20), styled("#141110", 400, 0)], [rect(20, 20), styled("#0b62b0", 700, 1.4)]])
+    old = [g for g in groups(root) if g.get("data-until") == "1" and g.find(NS + "text") is not None]
+    new = [g for g in groups(root) if g.get("data-at") == "1"]
+    check("a text repaint holds the old text", len(old) == 1 and old[0].get("data-hold") is not None, str([g.attrib for g in groups(root)]))
+    check("a text repaint does not wait", all(g.get("data-wait") is None for g in new), str([g.attrib for g in new]))
+    check("a text repaint is not a move", "move?" not in err and not any(g.get("data-move") for g in groups(root)), err)
+    # the same text at the same place under a changed shape is no move either: there is nothing to travel
+    root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), '<text x="60" y="100" font-size="30" text-anchor="middle" fill="#fff">35</text>']])
+    check("same text at the same place is no move", "move?" not in err and not any(g.get("data-move") for g in groups(root)), err)
+
+    # objects: a box with its text is one thing. A, B, C, D in slots 0 to 3; then A and B go
+    # and C, D are drawn again in slots 0 and 1.
+    def card(x, name, num, extra=""):
+        return [f'<rect x="{x}" y="100" width="150" height="60" fill="#f5f4f2" stroke="#141110"{extra}/>',
+                f'<text x="{x + 75}" y="125" font-size="20" text-anchor="middle" fill="#141110">{name}</text>',
+                f'<text x="{x + 75}" y="150" font-size="18" text-anchor="middle" fill="#66615e">{num}</text>']
+    before = card(0, "A", "100") + card(160, "B", "150") + card(320, "C", "300") + card(480, "D", "250")
+    after = card(0, "C", "300") + card(160, "D", "250")
+    root, out, err = merge([before, after])
+    gs = groups(root)
+    texts_of = lambda g: sorted("".join(e.itertext()) for e in g if e.tag == NS + "text")
+    new_groups = [g for g in gs if g.get("data-at") == "1"]
+    check("each box and its text stay one group", all(len([e for e in g if e.tag == NS + "rect"]) == len(texts_of(g)) // 2 for g in new_groups) and all(texts_of(g) in (["250", "D"], ["300", "C"]) for g in new_groups), str([texts_of(g) for g in new_groups]))
+    check("a new box is not a repaint of a different old box", not any(g.get("data-hold") for g in gs), str([g.attrib for g in gs if g.get("data-hold")]))
+    moved = [g for g in gs if g.get("data-move")]
+    check("a labelled box that reaches another slot is a move of the whole object", sorted(texts_of(g) for g in moved) == [["250", "D"], ["250", "D"], ["300", "C"], ["300", "C"]] and all(any(e.tag == NS + "rect" for e in g) for g in moved), str([(g.attrib, texts_of(g)) for g in moved]))
+    check("the stub carries the slot offset", "translate(320px, 0px)" in out and "translate(320px" in out, out)
+    # an explicit key pairs a box whose text changes: same key, same place, new text is a repaint
+    keyed = lambda t: card(0, t, "1", ' data-key="k1"')
+    root, out, err = merge([keyed("A"), keyed("B")])
+    check("a data-key pairs objects whose text differs", "move?" not in err, err)
+
+    # a deck delay (data-d) on the part that repaints: it is --d-extra on that part, and the held copy leaves after it
+    late = '<rect data-d="2" x="20" y="20" width="120" height="60" fill="#0b62b0"/>'
+    root, out, err = merge([[rect(20, 20, "#555555")], [late]])
+    gs = groups(root)
+    old = [g for g in gs if g.get("data-hold")][0]
+    new = [g for g in gs if g.get("data-at") == "1"][0]
+    check("a part with data-d carries --d-extra", "--d-extra:2s" in new.get("style"), new.get("style"))
+    check("the held copy waits for that delay too", "--to-extra:2s" in old.get("style"), old.get("style"))
+
+    # a text placed with transform="translate()" has a place: moving it is a move, not a silent crossfade
+    t1 = '<text transform="translate(60 100)" font-size="20" text-anchor="middle" fill="#fff">35</text>'
+    t2 = '<text transform="translate(260 100)" font-size="20" text-anchor="middle" fill="#fff">35</text>'
+    root, out, err = merge([[rect(20, 20), t1], [rect(20, 20), t2]])
+    check("a move by transform is a move", "move?" in err and "translate(-200px, 0px)" in out, err + out)
+
+    # a panel that gains a text stays one static element
+    panel = '<rect x="20" y="20" width="500" height="300" fill="#f5f4f2"/>'
+    ptext = lambda x, t: f'<text x="{x}" y="60" font-size="20">{t}</text>'
+    root, out, err = merge([[panel, ptext(40, "one"), ptext(140, "two")], [panel, ptext(40, "one"), ptext(140, "two"), ptext(240, "three")]])
+    check("a box that gains a text stays static", group_with(root, "rect", x="20") is None, str([g.attrib for g in groups(root)]))
+    root, out, err = merge([[panel, ptext(40, "one"), ptext(140, "two")], [panel, ptext(140, "two")]])
+    check("a box that loses its first text stays static", group_with(root, "rect", x="20") is None, str([g.attrib for g in groups(root)]))
+    # a canvas-sized background never becomes an object
+    bg = '<rect x="0" y="0" width="600" height="200" fill="#ffffff"/>'
+    root, out, err = merge([[bg, ptext(40, "one"), ptext(140, "two")], [bg, ptext(40, "uno"), ptext(140, "two")]])
+    check("a background stays static", group_with(root, "rect", width="600") is None, str([g.attrib for g in groups(root)]))
+    # a held copy with its own data-d keeps it
+    root, out, err = merge([['<rect data-d="1.3" x="20" y="20" width="120" height="60" fill="#555555"/>'], [late]])
+    old = [g for g in groups(root) if g.get("data-hold")][0]
+    check("a held copy carries its own --d-extra and the other's --to-extra", "--d-extra:1.3s" in old.get("style") and "--to-extra:2s" in old.get("style"), old.get("style"))
+
+    # a part that moved at an earlier step can still be repainted later
+    lab = lambda x, fill: f'<text x="{x}" y="100" font-size="20" text-anchor="middle" fill="{fill}">11</text>'
+    root, out, err = merge([[rect(20, 20)], [rect(20, 20), lab(60, "#555555")], [rect(20, 20), lab(260, "#555555")], [rect(20, 20), lab(260, "#0b62b0")]])
+    holds = [g for g in groups(root) if g.get("data-hold")]
+    check("a part that moved earlier is repainted later", len(holds) == 1 and holds[0].get("data-until") == "3", str([g.attrib for g in groups(root)]))
+    # a recoloured arrow is a repaint, not a redraw
+    arr = lambda c: f'<path d="M140 50 L300 50" fill="none" stroke="{c}" marker-end="url(#h{c[1:]})"/>'
+    root, out, err = merge([[rect(20, 20), arr("#555555")], [rect(20, 20), arr("#0b62b0")]])
+    check("a recoloured arrow is repainted", any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
+    # the same text that also arrives at its old place is not a move
+    big = '<text x="60" y="100" font-size="30" text-anchor="middle" fill="#fff">miss</text>'
+    small = '<text x="60" y="100" font-size="20" text-anchor="middle" fill="#fff">miss</text>'
+    far = '<text x="260" y="100" font-size="20" text-anchor="middle" fill="#fff">miss</text>'
+    root, out, err = merge([[rect(20, 20), small], [rect(20, 20), big, far]])
+    check("a text that stays and appears elsewhere is no move", "move?" not in err, err)
+
+    # a part that differs only in a deck's bookkeeping attributes has not changed
+    rr = lambda r, d: f'<text data-r="{r}" data-d="{d}" x="60" y="100" font-size="20" fill="#9e1f26">miss</text>'
+    root, out, err = merge([[rect(20, 20), rr(2, 1)], [rect(20, 20), rr(3, 1.7)]])
+    check("a changed data-r or data-d does not replace a part", all(g.get("data-until") is None and g.get("data-wait") is None for g in groups(root)) and not any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
+
+    # a replay: a connector with a new data-replay (or data-r) draws again over the held old copy,
+    # which leaves after the draw has finished; a text or box with a new replay value is unchanged
+    msg = lambda r, attr="data-replay": f'<path {attr}="{r}" d="M140 50 L300 50" fill="none" stroke="#555555"/>'
+    for attr in ("data-replay", "data-r"):
+        root, out, err = merge([[rect(20, 20), msg(1, attr)], [rect(20, 20), msg(2, attr)]])
+        gs = groups(root)
+        old = [g for g in gs if g.get("data-hold")]
+        new = [g for g in gs if g.get("data-at") == "1"]
+        check(f"a changed {attr} on a connector draws again over the held old copy", len(old) == 1 and len(new) == 1 and "draw" in new[0][0].get("class", ""), str([g.attrib for g in gs]))
+        check(f"the held connector leaves after the draw ({attr})", old and "--to-dur:var(--m-draw" in old[0].get("style"), str([g.get("style") for g in old]))
+        root, out, err = merge([[rect(20, 20), msg(1, attr)], [rect(20, 20), msg(1, attr)]])
+        check(f"an unchanged {attr} stays static", not groups(root) or all(g.get("data-until") is None for g in groups(root)), str([g.attrib for g in groups(root)]))
+    tx = lambda r: f'<text data-replay="{r}" x="60" y="100" font-size="20" fill="#9e1f26">miss</text>'
+    root, out, err = merge([[rect(20, 20), tx(1)], [rect(20, 20), tx(2)]])
+    check("a changed data-replay on a text is ignored", not groups(root), str([g.attrib for g in groups(root)]))
+
+    # a chained move: a part that arrived by a move moves again, and both moves keep a hook
+    job = lambda x: f'<text x="{x}" y="100" font-size="20" text-anchor="middle" fill="#fff">job</text>'
+    root, out, err = merge([[rect(20, 20), job(60)], [rect(20, 20), job(260)], [rect(20, 20), job(460)]])
+    hooks = {g.get("data-at"): (g.get("data-move") or "").split() for g in groups(root) if g.get("data-until") != "1" or True}
+    arrived = [(g.get("data-at"), (g.get("data-move") or "").split()) for g in groups(root) if g.get("data-until") is None or g.get("data-at") != "0"]
+    check("the part that moved twice carries both numbers", ("1", ["1", "2"]) in arrived and ("2", ["2"]) in arrived, str(arrived))
+    check("each move has a keyframe stub for its own step", all(f"@keyframes move-{i}" in out for i in (1, 2)) and '[data-move~="1"][data-at="1"]' in out and '[data-move~="2"][data-at="2"]' in out, out)
+    # a dashed link has no draw: a replay value does not make it another part
+    dash = lambda r: f'<path data-replay="{r}" d="M140 50 L300 50" fill="none" stroke="#555" stroke-dasharray="4 4"/>'
+    root, out, err = merge([[rect(20, 20), dash(1)], [rect(20, 20), dash(2)]])
+    check("a replay on a dashed link is ignored", not groups(root), str([g.attrib for g in groups(root)]))
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))

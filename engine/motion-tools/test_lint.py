@@ -50,6 +50,21 @@ check("fading a helper while the result stays is not flagged", "fades out" not i
 rc, out = lint(os.path.join(FIX, "marked.py"))
 check("# lint: ok exempts a self.add and a closing fade", rc == 0, out)
 
+rc, out = lint(os.path.join(FIX, "delay.css"))
+lines = sorted(int(l.split(":")[1]) for l in out.splitlines() if l)
+check("a --d on parts of every step is flagged", 2 in lines and "--d-extra" in out, out)
+check("transition-delay on a stepped part is flagged", 3 in lines, out)
+check("--d under a step selector, the back rule, --d-extra and an unstepped delay pass; house forms in a deck file are flagged", lines == [2, 3, 8, 9, 10, 11], out)
+rc, out = lint(os.path.join(FIX, "delay-theme.css"))
+tl = sorted(int(l.split(":")[1]) for l in out.splitlines() if l)
+check("only the theme file may compute --d in the house forms", tl == [5], out)
+theme = os.path.join(HERE, "..", "..", "themes", "minimal", "theme.css")
+rc, out = lint(theme)
+check("the house theme's own delay rules are not flagged", "--d-extra" not in out and "transition-delay" not in out, out)
+
+rc, out = lint("/nonexistent/poster.png")
+check("a missing poster is a finding, not a crash", rc == 1 and "Traceback" not in out and "cannot read" in out, out)
+
 d = tempfile.mkdtemp()
 png(os.path.join(d, "empty.png"), 40, 20, 0)
 png(os.path.join(d, "full.png"), 40, 20, 10)

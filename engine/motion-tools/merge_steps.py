@@ -21,7 +21,13 @@ element with the step it appears in:
                    reads as a colour transition, not a dip
   style="--to:n"   on a held element: the tier of the element that repaints
                    it, so it leaves after that one has arrived
-  data-move="n"    the group holds a text that leaves one place and arrives
+  style="--to-dur:var(--m-draw)"  on a held connector that a replay draws again:
+                   it leaves when the new copy has finished drawing
+  style="--d-extra:Ns"  on a part whose line has data-d="N": the deck's own delay,
+                   added to its tier delay; a held element gets --to-extra with
+                   the delay of the part that repaints it
+  data-move="n"    (several numbers, space separated, when it moves again later)
+                   the group holds a text that leaves one place and arrives
                    at another: a move, which only CSS keyframes can show
 
 Consecutive new lines of one step are wrapped in one <g class="st"> so a
@@ -37,6 +43,12 @@ with no connector to it waits for the step's connectors, as one tier. The
 lowest tier of a step is 0, so the first part never waits for a link that
 is not there.
 
+An object is a box with the texts inside it (two or more texts, or a box with
+data-key="name"). It is told from another by that name, not by its place: a new
+box is never the repaint of a different old box that sat in the same slot, the
+box and its texts stay one group, and a box that arrives with the same name in
+another place is a move of the whole object.
+
 A move cannot come from a diff, so the script warns on stderr when a text
 leaves one place and the same text arrives at another, and prints a CSS
 stub with the keyframes for the move.
@@ -47,8 +59,11 @@ import re
 import sys
 
 ELEM = re.compile(r"^\s*<(rect|text|path|line|circle|ellipse|polygon|polyline|g|image|use)\b")
+# Attributes that change how a part looks, not where it is: a part that differs
+# only in these is a repaint. data-d is a deck's own delay hint.
 PAINT_ATTRS = ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity",
-               "stroke-dasharray", "class", "style", "filter")
+               "stroke-dasharray", "class", "style", "filter", "font-weight", "data-d", "data-r", "data-replay",
+               "marker-end", "marker-start")
 NUM = r"-?\d*\.?\d+(?:[eE][-+]?\d+)?"
 
 
@@ -75,8 +90,18 @@ def body(lines):
     return head, items, tail
 
 
+# A deck's delay hint does not make a part another part. A replay marker (data-replay,
+# or its older name data-r) says "the same message again": on a connector that draws (solid) it makes a new
+# copy that draws again; on any other part, a dashed link included, it is ignored.
+BOOKKEEPING = ("data-d",)
+REPLAY = ("data-replay", "data-r")
+
+
 def key(ln):
-    return re.sub(r"\s+", " ", ln.strip())
+    s = re.sub(r"\s+", " ", ln.strip())
+    for a in BOOKKEEPING + (() if is_connector(ln) else REPLAY):
+        s = re.sub(rf'\s{a}="[^"]*"', "", s)
+    return s
 
 
 def attr(ln, name):
@@ -263,6 +288,18 @@ def shape_key(ln):
     return s
 
 
+def shift(ln):
+    """The translate of a transform attribute, so a part placed with transform has a place."""
+    m = re.search(rf'\stransform="[^"]*?translate\(\s*({NUM})(?:[ ,]+({NUM}))?\s*\)', ln)
+    return (float(m.group(1)), float(m.group(2) or 0.0)) if m else (0.0, 0.0)
+
+
+def dval(row):
+    """The deck's own delay of a part (its data-d, in seconds), or None."""
+    v = num(row.line, "data-d") if row is not None else None
+    return v
+
+
 def text_of(ln):
     if not ln.strip().startswith("<text"):
         return None
@@ -270,31 +307,96 @@ def text_of(ln):
     return t or None
 
 
+def objects_of(items, canvas_area=None):
+    """Objects of one step: a box with the texts inside it.
+
+    Returns {line key: (index, identity)}. The identity of an object is the
+    data-key of its box when it has one, else the first text inside it when it
+    holds two or more (a name and a value), so an object is told from another by
+    what it says, not by where it sits, while a value that changes under the same
+    name leaves it the same object. A text belongs to the smallest box that holds
+    its anchor point. A background, a panel as big as the canvas or one that holds
+    other boxes is no object. A box with one text and no data-key is no object: its text
+    swaps in place, and a text that changes place is a move of that text.
+    """
+    boxes = []
+    for i, ln in enumerate(items):
+        if ln.strip().startswith("<rect"):
+            b = bbox(ln)
+            if b:
+                boxes.append((i, b, (b[2] - b[0]) * (b[3] - b[1])))
+    # a background or a panel is not an object: it is as big as the canvas, or holds other boxes
+    def panel(bx):
+        if canvas_area and bx[2] >= 0.4 * canvas_area:
+            return True
+        return any(o is not bx and bx[1][0] <= o[1][0] and bx[1][1] <= o[1][1] and o[1][2] <= bx[1][2] and o[1][3] <= bx[1][3] for o in boxes)
+    boxes = [bx for bx in boxes if not panel(bx)]
+    inside_of = {}
+    for i, ln in enumerate(items):
+        if not ln.strip().startswith("<text"):
+            continue
+        x, y = num(ln, "x"), num(ln, "y")
+        if x is None or y is None:
+            continue
+        cands = [b for b in boxes if b[1][0] <= x <= b[1][2] and b[1][1] <= y <= b[1][3]]
+        if cands:
+            inside_of.setdefault(min(cands, key=lambda b: b[2])[0], []).append(i)
+    info = {}
+    for bi, tis in inside_of.items():
+        if len(tis) > 6:  # a panel or background, not a labelled box
+            continue
+        box = items[bi]
+        ident = attr(box, "data-key") or (text_of(items[tis[0]]) if len(tis) > 1 else None)
+        if not ident:
+            continue
+        for i in [bi] + tis:
+            info[key(items[i])] = (bi, ident)
+    return info
+
+
 class Row:
-    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep", "pair")
+    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep", "pair", "obj", "okey")
 
     def __init__(self, line, at, until=None):
         self.line, self.at, self.until = line, at, until
         self.hold = self.wait = self.rep = False
-        self.move = None
+        self.move = []  # move numbers: a part that arrived by a move can move again
         self.pair = None  # on a held old part: the new part that repaints it
+        self.obj = self.okey = None  # the object (box and its text) it belongs to, and that object's identity
 
 
 def main(out, files):
     steps = [body(lines_of(f)) for f in files]
     n = len(steps)
     head, last, tail = steps[-1]
+    def canvas_area(head):
+        m = re.search(rf'viewBox="\s*{NUM}[ ,]+{NUM}[ ,]+({NUM})[ ,]+({NUM})', " ".join(head))
+        return float(m.group(1)) * float(m.group(2)) if m else None
+
+    objinfo = [objects_of(items, canvas_area(h)) for h, items, _ in steps]
     keysets = [set(key(l) for l in items) for _, items, _ in steps]
     last_keys = [key(l) for l in last]
 
+    def name_at(s, k):
+        got = objinfo[s].get(k)
+        return got[1] if got else None
+
     # stays of an element: maximal runs of steps it is present in; the run
-    # that reaches the last step is the element itself, earlier runs are ghosts
+    # that reaches the last step is the element itself, earlier runs are ghosts.
+    # A line that stays in place stays the same element, unless both steps name
+    # the object it belongs to and the names differ: then it is another thing.
     def runs_of(k):
         out_runs, start = [], None
         for s in range(n):
-            if k in keysets[s] and start is None:
+            here = k in keysets[s]
+            if start is not None and here:
+                a, b = name_at(s - 1, k), name_at(s, k)
+                if a and b and a != b:
+                    out_runs.append((start, s))
+                    start = s
+            if here and start is None:
                 start = s
-            if k not in keysets[s] and start is not None:
+            if not here and start is not None:
                 out_runs.append((start, s))
                 start = None
         if start is not None:
@@ -330,16 +432,48 @@ def main(out, files):
     for g in [g for g in ghosts if g[0] == len(last)]:
         rows.append(Row(g[1], g[2], g[3]))
 
+    for r in rows:
+        got = objinfo[r.at].get(key(r.line))
+        if got:
+            r.obj, r.okey = (r.at, got[0]), got[1]
+
     # replacements: what leaves at step k and what arrives at step k
     warnings, stubs = [], []
     moved = 0
     for k in range(1, n):
+        moved_now = set()  # rows moved in this step: a part that moved in an earlier step may still repaint
         leaving = [r for r in rows if r.until == k]
         arriving = [r for r in rows if r.at == k]
-        # same shape, new paint: a colour transition, not a dip
+        # an object that leaves one place and arrives at another: a move of the whole
+        # object, so the box travels with its text
+        for okey in {r.okey for r in leaving if r.okey}:
+            olds_o = [r for r in leaving if r.okey == okey and id(r) not in moved_now]
+            news_o = [r for r in arriving if r.okey == okey and id(r) not in moved_now]
+            if not olds_o or not news_o:
+                continue
+            ob = next((bbox(r.line) for r in olds_o if r.line.strip().startswith("<rect")), None)
+            nb = next((bbox(r.line) for r in news_o if r.line.strip().startswith("<rect")), None)
+            if not ob or not nb:
+                continue
+            ro = next(r for r in olds_o if r.line.strip().startswith("<rect"))
+            rn = next(r for r in news_o if r.line.strip().startswith("<rect"))
+            ob = (ob[0] + shift(ro.line)[0], ob[1] + shift(ro.line)[1]) + ob[2:]
+            nb = (nb[0] + shift(rn.line)[0], nb[1] + shift(rn.line)[1]) + nb[2:]
+            if abs(ob[0] - nb[0]) < 2 and abs(ob[1] - nb[1]) < 2:
+                continue
+            moved += 1
+            for r in olds_o + news_o:
+                r.move.append(str(moved))
+                moved_now.add(id(r))
+            label = " ".join(t for t in (text_of(r.line) for r in news_o) if t)
+            warnings.append(f'merge_steps: move? "{label}" (a box and its text) leaves at step {k} and arrives elsewhere in the same step; '
+                            f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")
+            stubs.append((moved, label, k, ob[0] - nb[0], ob[1] - nb[1]))
+        # same shape, new paint: a colour transition, not a dip. Only the same object
+        # repaints: a box that says something else is a different thing in the same place.
         for old in leaving:
             for new in arriving:
-                if new is old or new.hold or old.hold:
+                if new is old or new.hold or old.hold or id(old) in moved_now or id(new) in moved_now or old.okey != new.okey:
                     continue
                 if shape_key(old.line) == shape_key(new.line) and key(old.line) != key(new.line):
                     old.hold = True
@@ -352,7 +486,7 @@ def main(out, files):
         # a different thing in the same place waits for the old one to go
         olds = [r for r in leaving if not r.hold]
         for new in arriving:
-            if new.rep or is_link(new.line):
+            if new.rep or id(new) in moved_now or is_link(new.line):
                 continue
             nb = bbox(new.line)
             if any(overlap_ratio(nb, bbox(o.line)) > 0.3 for o in olds if not is_link(o.line)):
@@ -360,14 +494,23 @@ def main(out, files):
         # the same text leaves one place and arrives at another: a move
         for old in leaving:
             t = text_of(old.line)
-            if not t or old.hold:
+            if not t or old.hold or id(old) in moved_now:
+                continue
+            # the same text arrives at the old place too: it stays and another copy appears
+            if any(text_of(n2.line) == t and shift(n2.line) == shift(old.line) and (num(n2.line, "x"), num(n2.line, "y")) == (num(old.line, "x"), num(old.line, "y")) for n2 in arriving):
                 continue
             for new in arriving:
-                if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and new.move is None:
+                if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and id(new) not in moved_now:
+                    # the anchor point travels, not the estimated box: a font-size change moves the box edge only
+                    (ox, oy), (nx, ny) = shift(old.line), shift(new.line)
+                    dx = (num(old.line, "x") or 0.0) + ox - (num(new.line, "x") or 0.0) - nx
+                    dy = (num(old.line, "y") or 0.0) + oy - (num(new.line, "y") or 0.0) - ny
+                    if abs(dx) < 2 and abs(dy) < 2:
+                        continue  # same text at the same place: nothing travels
                     moved += 1
-                    old.move = new.move = str(moved)
-                    ob, nbx = bbox(old.line), bbox(new.line)
-                    dx, dy = (ob[0] - nbx[0], ob[1] - nbx[1]) if ob and nbx else (0.0, 0.0)
+                    old.move.append(str(moved))
+                    new.move.append(str(moved))
+                    moved_now.update((id(old), id(new)))
                     new.wait = False
                     warnings.append(f'merge_steps: move? "{t}" leaves at step {k} and arrives elsewhere in the same step; '
                                     f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")
@@ -391,7 +534,7 @@ def main(out, files):
             i += 1
             continue
         j = i
-        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair:
+        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair and rows[j].obj == r0.obj and rows[j].move == r0.move and dval(rows[j]) == dval(r0):
             j += 1
         run = []
         for r in rows[i:j]:
@@ -467,11 +610,20 @@ def main(out, files):
         r0 = run[0]
         attrs = f' class="st {kind}" data-at="{r0.at}"' + (f' data-until="{r0.until}"' if r0.until is not None else "")
         wait = r0.wait
-        move = next((r.move for r in run if r.move), None)
+        move = " ".join(next((r.move for r in run if r.move), []))
         extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (f' data-move="{move}"' if move else "")
         # CSS turns --t into a delay (tier times --m-after-link), so a deck
         # can override it per step without !important.
         to = f";--to:{exit_tier[id(g)]}" if id(g) in exit_tier else ""
+        # the deck's delay (data-d) of a part is --d-extra, added to its tier delay; a held
+        # copy leaves after the part that repaints it has arrived, deck delay included
+        if r0.hold and r0.pair is not None and is_connector(r0.pair.line):
+            # the new copy draws over this one: it leaves when the draw has finished
+            to += ";--to-dur:var(--m-draw,.7s)"
+        if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
+            to += f";--to-extra:{dval(r0.pair):g}s"
+        if dval(r0) is not None:
+            to += f";--d-extra:{dval(r0):g}s"
         out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}{to}">')
         for r in run:
             l = r.line
@@ -495,8 +647,8 @@ def main(out, files):
         print(w, file=sys.stderr)
     for num_, t, k, dx, dy in stubs:
         print(f'/* move {num_}: "{t}" at step {k}; the offset is from the old place to the new one */')
-        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move="{num_}"] {{ transition-duration: 0s; transition-delay: 0s; }}')
-        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move="{num_}"][data-at="{k}"] {{ animation: move-{num_} var(--m-move) var(--ease-move) .7s both; }}')
+        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move~="{num_}"] {{ transition-duration: 0s; transition-delay: 0s; }}')
+        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move~="{num_}"][data-at="{k}"] {{ animation: move-{num_} var(--m-move) var(--ease-move) .7s both; }}')
         print(f"@keyframes move-{num_} {{ from {{ transform: translate({dx:g}px, {dy:g}px); }} to {{ transform: none; }} }}")
 
 

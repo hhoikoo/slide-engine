@@ -7,16 +7,24 @@
 // navigation bar is hidden by a style, so no wait for it is needed.
 // Each slide prints the second at which it became the active slide in its
 // file, measured in the page from the start of the recording.
-// Env: HOLD ms after each key press (default 2600), STEP0 ms on step 0
-// (default 1200), LEAD ms of the neighbour slide before the entry (default 250).
+// Each step is held for at least HOLD ms and then until every finite
+// transition and animation in the slide has finished (settle.cjs), plus
+// MARGIN ms, so a step whose last part starts late is not cut off. CAP ms
+// ends the wait for an animation that never finishes.
+// Env: HOLD ms minimum after each key press (default 2600), STEP0 ms on step 0
+// (default 1200), LEAD ms of the neighbour slide before the entry (default 250),
+// MARGIN ms after the last animation (default 400), CAP ms (default 10000).
 const fs = require("fs");
 const path = require("path");
 const puppeteer = require("puppeteer");
+const { waitSettled } = require("./settle.cjs");
 const [html, out, ...only] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const HOLD = +process.env.HOLD || 2600;
 const STEP0 = +process.env.STEP0 || 1200;
 const LEAD = +process.env.LEAD || 250;
+const MARGIN = +process.env.MARGIN || 400;
+const CAP = +process.env.CAP || 10000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const url = "file://" + path.resolve(html);
@@ -51,12 +59,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return v ? (v.duration || 0) : 0;
     }, i);
     if (vid) await sleep(vid * 1000 + 1000);
+    const held = [];
     for (let k = 0; k < steps[i]; k++) {
       await p.keyboard.press("ArrowRight");
-      await sleep(HOLD);
+      const waited = await waitSettled(p, i, { margin: MARGIN, cap: CAP });
+      await sleep(Math.max(0, HOLD - waited));
+      held.push(Math.max(waited, HOLD) / 1000);
     }
     await rec.stop();
-    console.log(`slide ${i + 1}: ${steps[i]} steps, entered at ${entered.toFixed(2)} s in s${String(i + 1).padStart(2, "0")}.webm`);
+    console.log(`slide ${i + 1}: ${steps[i]} steps, entered at ${entered.toFixed(2)} s in s${String(i + 1).padStart(2, "0")}.webm` + (held.length ? `, steps held ${held.map((h) => h.toFixed(1)).join(" ")} s` : ""));
   }
   await b.close();
 })();

@@ -94,12 +94,16 @@ function expandStepsForPrint(html) {
  * - a part that a later step replaces leaves at once (data-until), or,
  *   when a same-shape part repaints it (data-hold), stays until the new
  *   one has faded in on top: it leaves after the delay of the new part
- *   (--to, its tier) plus a fade. How fast it leaves is the theme's
+ *   (--to, its tier, and --to-extra, its deck delay) plus a fade, or
+ *   plus the draw (--to-dur) when the new part is a connector that draws again. How fast it leaves is the theme's
  *   rule for [data-until]; a rule written here would lose to it;
  * - a part with data-tier but no --t (a figure merged by an older
  *   merge_steps.py) takes its tier from data-tier;
  * - on a .stagger slide, the elements of a g.st group are hidden before
- *   the group's step, so the theme can fade them in one by one.
+ *   the group's step, so the theme can fade them in one by one;
+ * - data-motion-snap, which the runtime sets for one style flush when a
+ *   slide is first stepped or entered, turns transitions off so the slide
+ *   shows its step at once.
  * The timing comes from the theme's tokens, with the house values as
  * fallbacks for themes that do not define them.
  */
@@ -128,13 +132,14 @@ ${tiers.join("\n")}
 section[data-steps] [data-at], section[data-steps] [data-until] { transition: opacity .45s ease var(--d, 0s); }
 ${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
 ${leave.join(",\n")} { transition-delay: 0s; }
-${hold.join(",\n")} { transition-delay: calc(var(--m-after-link, .7s) * var(--to, 0) + var(--m-fade, .45s)); }
+${hold.join(",\n")} { transition-delay: calc(var(--m-after-link, .7s) * var(--to, 0) + var(--to-dur, var(--m-fade, .45s)) + var(--to-extra, 0s)); }
 ${stagger.join(",\n")} { opacity: 0; --m-st-delay: 0s; }
 ${draw.join(",\n")} {
   stroke-dasharray: 1;
   animation: m-draw var(--m-draw, .7s) var(--ease-draw, cubic-bezier(.4, 0, .2, 1)) var(--d, 0s) both;
 }
 section[data-motion-dir="back"] [data-at] .draw { animation: none; }
+section[data-motion-snap], section[data-motion-snap] * { transition: none !important; }
 @keyframes m-draw {
   from { stroke-dashoffset: 1; marker-end: none; }
   99% { marker-end: none; }
@@ -259,9 +264,19 @@ const RUNTIME = `<script>
       if (n !== prev) dir = n < prev && s._motionActive ? 'back' : 'fwd';
       if (active && !s._motionActive && n > 0) dir = 'back';
       if (!dir) dir = 'fwd';
+      // The first step this script sets, and the step a slide has when it is
+      // entered, apply without fading: until then the slide shows the final
+      // step of the build, or the step it left, and a fade from there would
+      // show the wrong parts for a moment.
+      var snap = !s._motionInit || (active && !s._motionActive);
+      s._motionInit = true;
       s._motionActive = active;
       if (dir && s.getAttribute('data-motion-dir') !== dir) s.setAttribute('data-motion-dir', dir);
-      if (prev !== n) s.setAttribute('data-step', String(n));
+      if (prev !== n) {
+        if (snap) s.setAttribute('data-motion-snap', '');
+        s.setAttribute('data-step', String(n));
+        if (snap) { void s.getBoundingClientRect(); s.removeAttribute('data-motion-snap'); }
+      }
     });
   }
   function syncVideos() {
