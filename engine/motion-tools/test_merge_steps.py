@@ -239,6 +239,22 @@ def main():
     root, out, err = merge([[rect(20, 20), rr(2, 1)], [rect(20, 20), rr(3, 1.7)]])
     check("a changed data-r or data-d does not replace a part", all(g.get("data-until") is None and g.get("data-wait") is None for g in groups(root)) and not any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
 
+    # a replay: a connector with a new data-replay (or data-r) draws again over the held old copy,
+    # which leaves after the draw has finished; a text or box with a new replay value is unchanged
+    msg = lambda r, attr="data-replay": f'<path {attr}="{r}" d="M140 50 L300 50" fill="none" stroke="#555555"/>'
+    for attr in ("data-replay", "data-r"):
+        root, out, err = merge([[rect(20, 20), msg(1, attr)], [rect(20, 20), msg(2, attr)]])
+        gs = groups(root)
+        old = [g for g in gs if g.get("data-hold")]
+        new = [g for g in gs if g.get("data-at") == "1"]
+        check(f"a changed {attr} on a connector draws again over the held old copy", len(old) == 1 and len(new) == 1 and "draw" in new[0][0].get("class", ""), str([g.attrib for g in gs]))
+        check(f"the held connector leaves after the draw ({attr})", old and "--to-dur:var(--m-draw" in old[0].get("style"), str([g.get("style") for g in old]))
+        root, out, err = merge([[rect(20, 20), msg(1, attr)], [rect(20, 20), msg(1, attr)]])
+        check(f"an unchanged {attr} stays static", not groups(root) or all(g.get("data-until") is None for g in groups(root)), str([g.attrib for g in groups(root)]))
+    tx = lambda r: f'<text data-replay="{r}" x="60" y="100" font-size="20" fill="#9e1f26">miss</text>'
+    root, out, err = merge([[rect(20, 20), tx(1)], [rect(20, 20), tx(2)]])
+    check("a changed data-replay on a text is ignored", not groups(root), str([g.attrib for g in groups(root)]))
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))

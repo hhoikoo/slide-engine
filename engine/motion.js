@@ -94,7 +94,8 @@ function expandStepsForPrint(html) {
  * - a part that a later step replaces leaves at once (data-until), or,
  *   when a same-shape part repaints it (data-hold), stays until the new
  *   one has faded in on top: it leaves after the delay of the new part
- *   (--to, its tier, and --to-extra, its deck delay) plus a fade. How fast it leaves is the theme's
+ *   (--to, its tier, and --to-extra, its deck delay) plus a fade, or
+ *   plus the draw (--to-dur) when the new part is a connector that draws again. How fast it leaves is the theme's
  *   rule for [data-until]; a rule written here would lose to it;
  * - a part with data-tier but no --t (a figure merged by an older
  *   merge_steps.py) takes its tier from data-tier;
@@ -131,7 +132,7 @@ ${tiers.join("\n")}
 section[data-steps] [data-at], section[data-steps] [data-until] { transition: opacity .45s ease var(--d, 0s); }
 ${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
 ${leave.join(",\n")} { transition-delay: 0s; }
-${hold.join(",\n")} { transition-delay: calc(var(--m-after-link, .7s) * var(--to, 0) + var(--m-fade, .45s) + var(--to-extra, 0s)); }
+${hold.join(",\n")} { transition-delay: calc(var(--m-after-link, .7s) * var(--to, 0) + var(--to-dur, var(--m-fade, .45s)) + var(--to-extra, 0s)); }
 ${stagger.join(",\n")} { opacity: 0; --m-st-delay: 0s; }
 ${draw.join(",\n")} {
   stroke-dasharray: 1;

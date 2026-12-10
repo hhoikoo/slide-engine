@@ -268,6 +268,25 @@ async function state(page) {
   check('--d-extra adds to a tier delay', Math.abs(extra.tier.after - extra.tier.before - 1) < 0.01, JSON.stringify(extra.tier))
   check('--d-extra adds to a wait delay and keeps the wait', Math.abs(extra.wait.after - extra.wait.before - 1) < 0.01 && extra.wait.before > 0.7, JSON.stringify(extra.wait))
 
+  // A held connector that a replay draws again leaves after the draw, not after a fade.
+  const replay = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const mk = (style) => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      g.setAttribute('data-at', '0')
+      g.setAttribute('data-until', '1')
+      g.setAttribute('data-hold', '1')
+      g.setAttribute('style', style)
+      s.querySelector('svg').appendChild(g)
+      const d = parseFloat(getComputedStyle(g).transitionDelay)
+      g.remove()
+      return d
+    }
+    return { fade: mk('--to:2'), draw: mk('--to:2;--to-dur:var(--m-draw)') }
+  })
+  check('a held part leaves after a fade by default', Math.abs(replay.fade - (2 * 0.7 + 0.45)) < 0.01, JSON.stringify(replay))
+  check('a held connector leaves after the draw of its replay', Math.abs(replay.draw - (2 * 0.7 + 0.7)) < 0.01, JSON.stringify(replay))
+
   // Stagger slide (10): plain data-at items still step; g.st groups fade
   // element by element, also above step 6; stepping back does not replay.
   const st = () => page.evaluate(() => {

@@ -21,6 +21,8 @@ element with the step it appears in:
                    reads as a colour transition, not a dip
   style="--to:n"   on a held element: the tier of the element that repaints
                    it, so it leaves after that one has arrived
+  style="--to-dur:var(--m-draw)"  on a held connector that a replay draws again:
+                   it leaves when the new copy has finished drawing
   style="--d-extra:Ns"  on a part whose line has data-d="N": the deck's own delay,
                    added to its tier delay; a held element gets --to-extra with
                    the delay of the part that repaints it
@@ -59,7 +61,7 @@ ELEM = re.compile(r"^\s*<(rect|text|path|line|circle|ellipse|polygon|polyline|g|
 # Attributes that change how a part looks, not where it is: a part that differs
 # only in these is a repaint. data-d is a deck's own delay hint.
 PAINT_ATTRS = ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity",
-               "stroke-dasharray", "class", "style", "filter", "font-weight", "data-d", "data-r",
+               "stroke-dasharray", "class", "style", "filter", "font-weight", "data-d", "data-r", "data-replay",
                "marker-end", "marker-start")
 NUM = r"-?\d*\.?\d+(?:[eE][-+]?\d+)?"
 
@@ -87,14 +89,16 @@ def body(lines):
     return head, items, tail
 
 
-# Attributes a deck uses for its own bookkeeping (a delay hint, a replay counter): a part
-# that differs only in these has not changed, so it stays where it is.
-BOOKKEEPING = ("data-d", "data-r")
+# A deck's delay hint does not make a part another part. A replay marker (data-replay,
+# or its older name data-r) says "the same message again": on a connector it makes a new
+# copy that draws again; on any other part it is ignored.
+BOOKKEEPING = ("data-d",)
+REPLAY = ("data-replay", "data-r")
 
 
 def key(ln):
     s = re.sub(r"\s+", " ", ln.strip())
-    for a in BOOKKEEPING:
+    for a in BOOKKEEPING + (() if is_link(ln) else REPLAY):
         s = re.sub(rf'\s{a}="[^"]*"', "", s)
     return s
 
@@ -611,6 +615,9 @@ def main(out, files):
         to = f";--to:{exit_tier[id(g)]}" if id(g) in exit_tier else ""
         # the deck's delay (data-d) of a part is --d-extra, added to its tier delay; a held
         # copy leaves after the part that repaints it has arrived, deck delay included
+        if r0.hold and r0.pair is not None and is_connector(r0.pair.line):
+            # the new copy draws over this one: it leaves when the draw has finished
+            to += ";--to-dur:var(--m-draw,.7s)"
         if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
             to += f";--to-extra:{dval(r0.pair):g}s"
         if dval(r0) is not None:
