@@ -102,7 +102,14 @@ An element with `data-at="k"` stays hidden until step k of its slide, then fades
 <g data-at="2"><path class="flow" d="..."/></g>
 ```
 
-The slide gets `data-steps="N"`, the largest k, and `data-step` holds the current step from 0 to N. In the HTML build, the next key advances the steps before it moves to the next slide, and going back into a slide lands on its last step.
+An element with `data-until="m"` is hidden again from step m on. With `data-at="k"` as well, it shows for steps k up to m minus 1; without it, it shows from step 0. Use it for a part that a later step replaces, so the steps of one figure live in one SVG:
+
+```xml
+<g data-until="2"><path class="flow" d="..."/></g>   <!-- steps 0 and 1 -->
+<g data-at="2"><path class="flow" d="..."/></g>      <!-- from step 2 -->
+```
+
+The slide gets `data-steps="N"`, the largest k or m, and `data-step` holds the current step from 0 to N. In the HTML build, the next key advances the steps before it moves to the next slide, and going back into a slide lands on its last step.
 
 For a step that changes how something looks without revealing anything, key CSS on `data-step` in the deck's `<style>` block in `sections/00.md`. A step that only restyles needs a step count: put `data-steps="N"` on the figure's `<svg>` or on any element of the slide, and the larger of that and the largest `data-at` wins.
 
@@ -111,7 +118,7 @@ section .f03-cache { transition: transform .8s cubic-bezier(.6,0,.2,1); transfor
 section[data-step="3"] .f03-cache { transform: translateX(120px); }
 ```
 
-Give the selector one rule per step that needs the look, because CSS cannot compare numbers. Put step classes and their CSS in the deck's `<style>`, never in the figure's own `<style>`: the engine prefixes every class that a figure's `<style>` names, so a rule outside it no longer matches. `data-at` and `data-steps` are never renamed.
+Give the selector one rule per step that needs the look, because CSS cannot compare numbers. Put step classes and their CSS in the deck's `<style>`, never in the figure's own `<style>`: the engine prefixes every class that a figure's `<style>` names, so a rule outside it no longer matches. `data-at`, `data-until` and `data-steps` are never renamed.
 
 The PDF shows every stepped slide at its last step, with transitions and CSS animations fixed at their end state, so no print rule per slide is needed. To print one page per step, from step 0 to N, build with `PRINT_STEPS=1`:
 

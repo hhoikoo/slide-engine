@@ -25,7 +25,7 @@ async function state(page) {
   return page.evaluate(() => {
     const slide = document.querySelector('svg.bespoke-marp-active')
     const section = slide.querySelector('section')
-    const shown = [...section.querySelectorAll('[data-at]')].map((e) => getComputedStyle(e).opacity)
+    const shown = [...section.querySelectorAll('[data-at], [data-until]')].map((e) => getComputedStyle(e).opacity)
     return { id: section.id, step: section.getAttribute('data-step'), shown: shown.join(',') }
   })
 }
@@ -64,9 +64,9 @@ async function state(page) {
   check('step 3 restyle (transform)', moved !== 'none', moved)
 
   // Backwards from slide 4 enters slide 3 at its last step, then steps back.
-  await page.keyboard.press('End')
-  await new Promise((r) => setTimeout(r, 300))
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft') // 6 -> 5 -> 4 -> 3
+  await page.keyboard.press('Home')
+  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight') // to slide 4
+  await page.keyboard.press('ArrowLeft') // 4 -> 3
   await new Promise((r) => setTimeout(r, 300))
   let s = await state(page)
   check('backward into slide 3 lands on last step', s.id === '3' && s.step === '2', JSON.stringify(s))
@@ -74,6 +74,24 @@ async function state(page) {
   await new Promise((r) => setTimeout(r, 300))
   s = await state(page)
   check('backward step within slide 3', s.id === '3' && s.step === '1', JSON.stringify(s))
+
+  // data-until: slide 7 hides elements again from their until step.
+  // Entered from the end at step 3, then backwards to step 0, then forward.
+  const untilExpected = { 3: '0,0,1', 2: '0,1,0', 1: '1,1,0', 0: '1,0,0' }
+  await page.keyboard.press('End')
+  for (let step = 3; step >= 0; step--) {
+    if (step < 3) await page.keyboard.press('ArrowLeft')
+    await new Promise((r) => setTimeout(r, 800))
+    const u = await state(page)
+    check(`until backward step ${step}`, u.id === '7' && u.step === String(step) && u.shown === untilExpected[step], JSON.stringify(u))
+    await page.screenshot({ path: path.join(shots, `until-step${step}.png`) })
+  }
+  for (let step = 1; step <= 3; step++) {
+    await page.keyboard.press('ArrowRight')
+    await new Promise((r) => setTimeout(r, 800))
+    const u = await state(page)
+    check(`until forward step ${step}`, u.id === '7' && u.step === String(step) && u.shown === untilExpected[step], JSON.stringify(u))
+  }
 
   // Video: plays on entry from the start, pauses on exit.
   await page.keyboard.press('Home')
@@ -113,7 +131,10 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3', pr.steps)
+  const untilPrint = await page.evaluate(() =>
+    [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
+  check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
   check('print swaps video for still', pr.video === 'none' && pr.still === 'block', JSON.stringify(pr))
 
   await browser.close()

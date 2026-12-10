@@ -5,12 +5,14 @@
 // describes how a deck uses it.
 //
 // Steps. An element with data-at="k" (in markdown HTML or an inlined SVG
-// figure) is hidden until step k of its slide. The slide gets data-steps="N"
-// (the largest k, or a larger data-steps="N" declared on any element in the
-// slide, such as the figure's <svg>) and data-step="N", so a build without JavaScript, such as
-// the PDF, shows the final state. For the HTML build, N hidden markers with
-// data-marpit-fragment are put in the slide; the bespoke template then steps
-// through them before it moves on, also backwards and in presenter view.
+// figure) is hidden until step k of its slide. With data-until="m" it is
+// hidden again from step m on (from the start when it has no data-at). The
+// slide gets data-steps="N" (the largest k or m, or a larger data-steps="N"
+// declared on any element in the slide, such as the figure's <svg>) and
+// data-step="N", so a build without JavaScript, such as the PDF, shows the
+// final state. For the HTML build, N hidden markers with data-marpit-fragment
+// are put in the slide; the bespoke template then steps through them before
+// it moves on, also backwards.
 // RUNTIME below turns the marker state into data-step.
 //
 // With MOTION_PRINT_STEPS=1 (make pdf PRINT_STEPS=1) every stepped slide is
@@ -29,12 +31,13 @@ const VIDEO_EXT = /\.(mp4|webm|mov)$/i;
 const SLIDE_SPLIT = /(?=<svg data-marpit-svg)/;
 
 /**
- * Step count of a slide: the largest data-at, or a larger data-steps that a
- * figure root or any element declares for steps that only restyle.
+ * Step count of a slide: the largest data-at or data-until, or a larger
+ * data-steps that a figure root or any element declares for steps that only
+ * restyle.
  */
 function maxStep(html) {
   let max = 0;
-  for (const m of html.matchAll(/\bdata-(?:at|steps)="(\d+)"/g)) {
+  for (const m of html.matchAll(/\bdata-(?:at|until|steps)="(\d+)"/g)) {
     max = Math.max(max, Number(m[1]));
   }
   return max;
@@ -79,16 +82,23 @@ function expandStepsForPrint(html) {
     .join("");
 }
 
-/** CSS that hides each data-at element until its step, up to `max` steps. */
+/**
+ * CSS that hides each data-at element before its step and each data-until
+ * element from its step on, up to `max` steps. The two sets of rules are
+ * independent, so an element with both is shown for at <= step < until.
+ */
 function stepCss(max) {
   const hidden = [];
   for (let k = 1; k <= max; k++) {
     for (let s = 0; s < k; s++) {
       hidden.push(`section[data-step="${s}"] [data-at="${k}"]`);
     }
+    for (let s = k; s <= max; s++) {
+      hidden.push(`section[data-step="${s}"] [data-until="${k}"]`);
+    }
   }
   return `
-section[data-steps] [data-at] { transition: opacity .45s ease var(--d, 0s); }
+section[data-steps] [data-at], section[data-steps] [data-until] { transition: opacity .45s ease var(--d, 0s); }
 ${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
 @media print {
   section[data-steps], section[data-steps] *,
