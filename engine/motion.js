@@ -96,9 +96,10 @@ function expandStepsForPrint(html) {
  *   one has faded in on top: it leaves after the delay of the new part
  *   (--to, its tier, and --to-extra, its deck delay) plus a fade, or
  *   plus the draw (--to-dur) when the new part is a connector that draws again.
- *   A replayed connector is the same colour as its old copy, so the old copy
- *   fades to --m-ghost opacity (.3) as the new draw starts and leaves when the
- *   draw ends (m-ghost, m-gone), and the redraw shows. Other held parts leave
+ *   A replayed connector (merge_steps.py marks its old copy data-ghost) is the
+ *   same colour as the old copy, so the old copy fades to --m-ghost opacity
+ *   (.3) as the new draw starts and leaves when the draw ends (m-ghost,
+ *   m-gone), and the redraw shows. A repaint in another colour has no ghost. Other held parts leave
  *   by the theme's rule for [data-until]; a rule written here would lose to it;
  * - a part with data-tier but no --t (a figure merged by an older
  *   merge_steps.py) takes its tier from data-tier;
@@ -130,8 +131,8 @@ function stepCss(max) {
       hold.push(`section[data-step="${s}"] [data-until="${k}"][data-hold]`);
     }
     // only on the step that replays: a later step must not start it again
-    redraw.push(`section[data-step="${k}"] [data-until="${k}"][data-hold][style*="--to-dur"]`);
-    redrawBack.push(`section[data-step="${k}"][data-motion-dir="back"] [data-until="${k}"][data-hold][style*="--to-dur"]`);
+    redraw.push(`section[data-step="${k}"] [data-until="${k}"][data-hold][data-ghost]`);
+    redrawBack.push(`section[data-step="${k}"][data-motion-dir="back"] [data-until="${k}"][data-hold][data-ghost]`);
     draw.push(`section[data-step="${k}"] [data-at="${k}"] .draw`);
   }
   for (let t = 1; t <= 12; t++) tiers.push(`section[data-steps] [data-tier="${t}"] { --t: ${t}; }`);

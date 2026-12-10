@@ -21,8 +21,11 @@ element with the step it appears in:
                    reads as a colour transition, not a dip
   style="--to:n"   on a held element: the tier of the element that repaints
                    it, so it leaves after that one has arrived
-  style="--to-dur:var(--m-draw)"  on a held connector that a replay draws again:
+  style="--to-dur:var(--m-draw)"  on a held connector that a new connector draws over:
                    it leaves when the new copy has finished drawing
+  data-ghost="1"   on a held connector whose new copy differs in data-replay alone
+                   (a resend in the same colour): the old copy dims while the new
+                   one draws, so the viewer sees it. A colour repaint has none
   style="--d-extra:Ns"  on a part whose line has data-d="N": the deck's own delay,
                    added to its tier delay; a held element gets --to-extra with
                    the delay of the part that repaints it
@@ -95,6 +98,17 @@ def body(lines):
 # copy that draws again; on any other part, a dashed link included, it is ignored.
 BOOKKEEPING = ("data-d",)
 REPLAY = ("data-replay", "data-r")
+
+
+def replay_only(a, b):
+    """True when two lines differ in their replay marker alone: the same message sent again."""
+    def bare(ln):
+        s = re.sub(r"\s+", " ", ln.strip())
+        for at in BOOKKEEPING + REPLAY:
+            s = re.sub(rf'\s{at}="[^"]*"', "", s)
+        return s
+    rv = lambda ln: tuple(attr(ln, at) for at in REPLAY)
+    return bare(a) == bare(b) and rv(a) != rv(b)
 
 
 def key(ln):
@@ -616,6 +630,10 @@ def main(out, files):
         if r0.hold and r0.pair is not None and is_connector(r0.pair.line):
             # the new copy draws over this one: it leaves when the draw has finished
             to += ";--to-dur:var(--m-draw,.7s)"
+            # a resend is the same colour as the copy it draws over: only then does
+            # the old copy dim, so the viewer sees it; a plain repaint shows its colour change
+            if replay_only(r0.line, r0.pair.line):
+                extra += ' data-ghost="1"'
         if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
             to += f";--to-extra:{dval(r0.pair):g}s"
         if dval(r0) is not None:

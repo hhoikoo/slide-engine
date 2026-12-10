@@ -692,9 +692,12 @@ async function state(page) {
   await wait(800)
   await rp.evaluate(() => {
     const s = document.querySelector('section[id="13"]')
-    const old = s.querySelector('[data-until="1"]')
-    const fresh = s.querySelector('[data-at="1"]')
+    const old = s.querySelector('[data-until="1"][data-ghost]')
+    const fresh = [...s.querySelectorAll('[data-at="1"]')].find((g) => g.querySelector('[data-replay]'))
     const path = fresh.querySelector('.draw')
+    // the plain colour repaint: its old copy is held, never dimmed
+    const plainOld = s.querySelector('[data-until="1"]:not([data-ghost])')
+    const plainPath = [...s.querySelectorAll('[data-at="1"] .draw')].find((p) => !p.hasAttribute('data-replay'))
     window.__rp = []
     const t0 = performance.now()
     window.__rpStart = () => {
@@ -710,7 +713,8 @@ async function state(page) {
           const nw = f <= drawn ? newOp : 0
           alpha.push(1 - (1 - oldOp) * (1 - nw))
         }
-        window.__rp.push({ t: performance.now() - T, oldOp, newOp, drawn, alpha })
+        const plainDrawn = 1 - parseFloat(getComputedStyle(plainPath).strokeDashoffset || '0')
+        window.__rp.push({ t: performance.now() - T, oldOp, newOp, drawn, alpha, plainOld: Number(getComputedStyle(plainOld).opacity), plainDrawn })
         if (performance.now() - T < 2500) requestAnimationFrame(tick)
       }
       tick()
@@ -730,6 +734,9 @@ async function state(page) {
   check('a replayed connector draws over a visibly dimmed old copy', during.length > 10 && spread > 0.4 && Math.min(...midOld) < 0.5 && Math.min(...midOld) > 0.2, `${during.length} frames draw, spread ${spread.toFixed(2)}, old opacity ${Math.min(...midOld).toFixed(2)} to ${Math.max(...midOld).toFixed(2)}`)
   check('a replay never leaves the line uncovered', minCover > 0.9, `lowest cover ${minCover.toFixed(2)} over ${rpCover.length} frames`)
   check('the old copy of a replay has left when the draw has ended', last.oldOp < 0.02 && last.newOp > 0.98 && last.drawn > 0.99, JSON.stringify({ oldOp: last.oldOp, newOp: last.newOp, drawn: last.drawn }))
+  // a plain colour repaint of a connector is no resend: its old copy holds at full opacity while the new colour draws over it
+  const plainDuring = rpf.filter((f) => f.plainDrawn > 0.02 && f.plainDrawn < 0.98)
+  check('a colour repaint of a connector holds its old copy at full opacity', plainDuring.length > 10 && Math.min(...plainDuring.map((f) => f.plainOld)) > 0.99 && rpf[rpf.length - 1].plainOld < 0.02, `${plainDuring.length} frames draw, old opacity ${Math.min(...plainDuring.map((f) => f.plainOld)).toFixed(2)} lowest, ${rpf[rpf.length - 1].plainOld} at the end`)
   await rp.close()
 
   // record.cjs: a component with a demo path is driven through it; one

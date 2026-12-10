@@ -251,6 +251,15 @@ def main():
         check(f"the held connector leaves after the draw ({attr})", old and "--to-dur:var(--m-draw" in old[0].get("style"), str([g.get("style") for g in old]))
         root, out, err = merge([[rect(20, 20), msg(1, attr)], [rect(20, 20), msg(1, attr)]])
         check(f"an unchanged {attr} stays static", not groups(root) or all(g.get("data-until") is None for g in groups(root)), str([g.attrib for g in groups(root)]))
+    # only a resend in the same colour is a ghost: a plain repaint, or a repaint that also resends, is not
+    gh = lambda root: [g for g in groups(root) if g.get("data-ghost")]
+    root, _, _ = merge([[rect(20, 20), msg(1)], [rect(20, 20), msg(2)]])
+    check("a resend in the same colour marks its old copy data-ghost", len(gh(root)) == 1 and gh(root)[0].get("data-hold") == "1", str([g.attrib for g in groups(root)]))
+    plain = lambda c: f'<path d="M140 50 L300 50" fill="none" stroke="{c}"/>'
+    root, _, _ = merge([[rect(20, 20), plain("#9e1f26")], [rect(20, 20), plain("#0b62b0")]])
+    check("a plain colour repaint of a connector has no ghost", not gh(root) and any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
+    root, _, _ = merge([[rect(20, 20), '<path data-replay="1" d="M140 50 L300 50" fill="none" stroke="#9e1f26"/>'], [rect(20, 20), '<path data-replay="2" d="M140 50 L300 50" fill="none" stroke="#0b62b0"/>']])
+    check("a resend in another colour has no ghost", not gh(root), str([g.attrib for g in groups(root)]))
     tx = lambda r: f'<text data-replay="{r}" x="60" y="100" font-size="20" fill="#9e1f26">miss</text>'
     root, out, err = merge([[rect(20, 20), tx(1)], [rect(20, 20), tx(2)]])
     check("a changed data-replay on a text is ignored", not groups(root), str([g.attrib for g in groups(root)]))
