@@ -29,6 +29,11 @@ The argument is an optional deck: `pNNN` or a name from `presentations/index.md`
    mkdir -p public/{human-readable-name}
    cp presentations/{id}/output/slides.html public/{human-readable-name}/index.html
    ```
+   If the build made `output/media/` (the deck has videos), copy it too, or the videos do not play:
+   ```
+   rm -rf public/{human-readable-name}/media
+   cp -R presentations/{id}/output/media public/{human-readable-name}/media
+   ```
 4. Ask the user if they also want to publish the PDF. If yes:
    - Run `/build pdf` if not already built.
    - `cp presentations/{id}/output/slides.pdf public/{human-readable-name}/slides.pdf`
