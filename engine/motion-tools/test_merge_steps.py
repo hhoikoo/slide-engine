@@ -299,6 +299,29 @@ def main():
     root, _, _ = merge([[], [rect(20, 20), label(80, 55, "a"), arrow(140, 50, 200, 50)]])
     check("a link that leaves a new box still waits for it", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
 
+    # the same input merges to the same bytes under any hash seed: two boxes with texts that
+    # both move in one step are numbered in row order, not in set order
+    def box_with(x, y, name, val):
+        return [rect(x, y), label(x + 60, y + 25, name), label(x + 60, y + 50, val)]
+    series = [
+        [*box_with(20, 20, "C", "300"), *box_with(20, 120, "D", "250"), *box_with(20, 220, "E", "100")],
+        [*box_with(300, 20, "C", "300"), *box_with(300, 120, "D", "250"), *box_with(300, 220, "E", "100")],
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, body in enumerate(series):
+            p = os.path.join(d, f"s{i}.svg")
+            open(p, "w", encoding="utf-8").write("\n".join([HEAD] + body + ["</svg>"]) + "\n")
+            paths.append(p)
+        outs = []
+        for seed in ("0", "1", "2", "3", "4", "5"):
+            o = os.path.join(d, "o.svg")
+            r = subprocess.run([sys.executable, os.path.join(HERE, "merge_steps.py"), o, *paths], capture_output=True, text=True, env={**os.environ, "PYTHONHASHSEED": seed})
+            outs.append((open(o, "rb").read(), r.stdout, r.stderr))
+        moves = outs[0][0].count(b"data-move=")
+        check("the hash seed test input has moves", moves >= 6, str(moves))
+        check("merged bytes, stub and warnings are the same under six hash seeds", all(o == outs[0] for o in outs))
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 

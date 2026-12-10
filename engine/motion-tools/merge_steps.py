@@ -439,7 +439,8 @@ def main(out, files):
         arriving = [r for r in rows if r.at == k]
         # an object that leaves one place and arrives at another: a move of the whole
         # object, so the box travels with its text
-        for okey in {r.okey for r in leaving if r.okey}:
+        # in row order: a set would number the moves by hash order, which changes per run
+        for okey in dict.fromkeys(r.okey for r in leaving if r.okey):
             olds_o = [r for r in leaving if r.okey == okey and id(r) not in moved_now]
             news_o = [r for r in arriving if r.okey == okey and id(r) not in moved_now]
             if not olds_o or not news_o:
