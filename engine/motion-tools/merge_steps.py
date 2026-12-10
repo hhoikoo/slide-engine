@@ -26,7 +26,8 @@ element with the step it appears in:
   style="--d-extra:Ns"  on a part whose line has data-d="N": the deck's own delay,
                    added to its tier delay; a held element gets --to-extra with
                    the delay of the part that repaints it
-  data-move="n"    the group holds a text that leaves one place and arrives
+  data-move="n"    (several numbers, space separated, when it moves again later)
+                   the group holds a text that leaves one place and arrives
                    at another: a move, which only CSS keyframes can show
 
 Consecutive new lines of one step are wrapped in one <g class="st"> so a
@@ -90,15 +91,15 @@ def body(lines):
 
 
 # A deck's delay hint does not make a part another part. A replay marker (data-replay,
-# or its older name data-r) says "the same message again": on a connector it makes a new
-# copy that draws again; on any other part it is ignored.
+# or its older name data-r) says "the same message again": on a connector that draws (solid) it makes a new
+# copy that draws again; on any other part, a dashed link included, it is ignored.
 BOOKKEEPING = ("data-d",)
 REPLAY = ("data-replay", "data-r")
 
 
 def key(ln):
     s = re.sub(r"\s+", " ", ln.strip())
-    for a in BOOKKEEPING + (() if is_link(ln) else REPLAY):
+    for a in BOOKKEEPING + (() if is_connector(ln) else REPLAY):
         s = re.sub(rf'\s{a}="[^"]*"', "", s)
     return s
 
@@ -359,7 +360,7 @@ class Row:
     def __init__(self, line, at, until=None):
         self.line, self.at, self.until = line, at, until
         self.hold = self.wait = self.rep = False
-        self.move = None
+        self.move = []  # move numbers: a part that arrived by a move can move again
         self.pair = None  # on a held old part: the new part that repaints it
         self.obj = self.okey = None  # the object (box and its text) it belongs to, and that object's identity
 
@@ -462,7 +463,7 @@ def main(out, files):
                 continue
             moved += 1
             for r in olds_o + news_o:
-                r.move = str(moved)
+                r.move.append(str(moved))
                 moved_now.add(id(r))
             label = " ".join(t for t in (text_of(r.line) for r in news_o) if t)
             warnings.append(f'merge_steps: move? "{label}" (a box and its text) leaves at step {k} and arrives elsewhere in the same step; '
@@ -507,7 +508,8 @@ def main(out, files):
                     if abs(dx) < 2 and abs(dy) < 2:
                         continue  # same text at the same place: nothing travels
                     moved += 1
-                    old.move = new.move = str(moved)
+                    old.move.append(str(moved))
+                    new.move.append(str(moved))
                     moved_now.update((id(old), id(new)))
                     new.wait = False
                     warnings.append(f'merge_steps: move? "{t}" leaves at step {k} and arrives elsewhere in the same step; '
@@ -608,7 +610,7 @@ def main(out, files):
         r0 = run[0]
         attrs = f' class="st {kind}" data-at="{r0.at}"' + (f' data-until="{r0.until}"' if r0.until is not None else "")
         wait = r0.wait
-        move = next((r.move for r in run if r.move), None)
+        move = " ".join(next((r.move for r in run if r.move), []))
         extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (f' data-move="{move}"' if move else "")
         # CSS turns --t into a delay (tier times --m-after-link), so a deck
         # can override it per step without !important.
@@ -645,8 +647,8 @@ def main(out, files):
         print(w, file=sys.stderr)
     for num_, t, k, dx, dy in stubs:
         print(f'/* move {num_}: "{t}" at step {k}; the offset is from the old place to the new one */')
-        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move="{num_}"] {{ transition-duration: 0s; transition-delay: 0s; }}')
-        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move="{num_}"][data-at="{k}"] {{ animation: move-{num_} var(--m-move) var(--ease-move) .7s both; }}')
+        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move~="{num_}"] {{ transition-duration: 0s; transition-delay: 0s; }}')
+        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move~="{num_}"][data-at="{k}"] {{ animation: move-{num_} var(--m-move) var(--ease-move) .7s both; }}')
         print(f"@keyframes move-{num_} {{ from {{ transform: translate({dx:g}px, {dy:g}px); }} to {{ transform: none; }} }}")
 
 

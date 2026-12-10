@@ -255,6 +255,18 @@ def main():
     root, out, err = merge([[rect(20, 20), tx(1)], [rect(20, 20), tx(2)]])
     check("a changed data-replay on a text is ignored", not groups(root), str([g.attrib for g in groups(root)]))
 
+    # a chained move: a part that arrived by a move moves again, and both moves keep a hook
+    job = lambda x: f'<text x="{x}" y="100" font-size="20" text-anchor="middle" fill="#fff">job</text>'
+    root, out, err = merge([[rect(20, 20), job(60)], [rect(20, 20), job(260)], [rect(20, 20), job(460)]])
+    hooks = {g.get("data-at"): (g.get("data-move") or "").split() for g in groups(root) if g.get("data-until") != "1" or True}
+    arrived = [(g.get("data-at"), (g.get("data-move") or "").split()) for g in groups(root) if g.get("data-until") is None or g.get("data-at") != "0"]
+    check("the part that moved twice carries both numbers", ("1", ["1", "2"]) in arrived and ("2", ["2"]) in arrived, str(arrived))
+    check("each move has a keyframe stub for its own step", all(f"@keyframes move-{i}" in out for i in (1, 2)) and '[data-move~="1"][data-at="1"]' in out and '[data-move~="2"][data-at="2"]' in out, out)
+    # a dashed link has no draw: a replay value does not make it another part
+    dash = lambda r: f'<path data-replay="{r}" d="M140 50 L300 50" fill="none" stroke="#555" stroke-dasharray="4 4"/>'
+    root, out, err = merge([[rect(20, 20), dash(1)], [rect(20, 20), dash(2)]])
+    check("a replay on a dashed link is ignored", not groups(root), str([g.attrib for g in groups(root)]))
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))
