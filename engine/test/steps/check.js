@@ -21,17 +21,20 @@ function check(name, ok, detail) {
   if (!ok) failed++
 }
 
-// Slide 9, the last slide, has 7 steps; End lands on its last step.
+// Slide 10, the last slide, has 7 steps; End lands on its last step.
 const LAST_SLIDE_STEPS = 7
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
 }
 
+// Slide 9 (chain and replacement) has 1 step.
+const CHAIN_SLIDE_STEPS = 1
+
 // Slide 8 at its last step (1), entered backwards from slide 9.
 async function toSlide8End(page) {
   await page.keyboard.press('End')
-  for (let i = 0; i <= LAST_SLIDE_STEPS; i++) await page.keyboard.press('ArrowLeft')
+  for (let i = 0; i < LAST_SLIDE_STEPS + 1 + CHAIN_SLIDE_STEPS + 1; i++) await page.keyboard.press('ArrowLeft')
 }
 
 async function state(page) {
@@ -143,7 +146,7 @@ async function state(page) {
     return { step: s.dataset.step, anim: path.animationName, dash: path.strokeDasharray, delay: target.transitionDelay, targetOp: target.opacity }
   })
   check('link draws on its step (m-draw)', m1.step === '1' && m1.anim === 'm-draw', JSON.stringify(m1))
-  check('target waits for the link (tier 1 delay)', m1.delay === '0.45s' && Number(m1.targetOp) < 0.2, JSON.stringify(m1))
+  check('target waits for the whole link draw (tier 1 delay)', m1.delay === '0.7s' && Number(m1.targetOp) < 0.2, JSON.stringify(m1))
   await page.screenshot({ path: path.join(shots, 'merged-mid.png') })
   await new Promise((r) => setTimeout(r, 1500))
   const m2 = await page.evaluate(() => {
@@ -154,7 +157,93 @@ async function state(page) {
   check('merged figure step 1 settled', m2.link === '1' && m2.target === '1' && m2.old === '0', JSON.stringify(m2))
   await page.screenshot({ path: path.join(shots, 'merged-end.png') })
 
-  // Stagger slide (9): plain data-at items still step; g.st groups fade
+  // Chain slide (9): each tier waits for the draw of the link before it; a
+  // replaced caption leaves before its replacement arrives; a repainted box
+  // holds the old paint underneath until the new one has faded in.
+  await page.evaluate(() => { location.hash = '#9' })
+  await wait(1200)
+  const chain = () => page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const cs = (e) => getComputedStyle(e)
+    const sec = (v) => parseFloat(v)
+    const links = [...s.querySelectorAll('g.st.link')].map((g) => ({ delay: sec(cs(g.querySelector('.draw')).animationDelay), dur: sec(cs(g.querySelector('.draw')).animationDuration) }))
+    const objs = [...s.querySelectorAll('g.st.obj[data-at="1"]:not([data-wait]):not([data-until]):not([data-tier="0"])')].map((g) => ({ tier: g.dataset.tier, delay: sec(cs(g).transitionDelay), op: Number(cs(g).opacity) }))
+    const g1 = (sel) => s.querySelector(sel)
+    const oldCap = g1('g.st[data-until="1"]:not([data-hold])')
+    const newCap = g1('g.st[data-wait]')
+    const oldBox = g1('g.st[data-hold]')
+    const newBox = g1('g.st[data-at="1"]:not([data-until]):has(rect[fill="#c97b2a"])')
+    const htmlCap = g1('p.cap[data-at="1"]')
+    return {
+      step: s.dataset.step, links, objs,
+      oldCap: { op: Number(cs(oldCap).opacity), delay: sec(cs(oldCap).transitionDelay), dur: sec(cs(oldCap).transitionDuration) },
+      newCap: { op: Number(cs(newCap).opacity), delay: sec(cs(newCap).transitionDelay) },
+      oldBox: { op: Number(cs(oldBox).opacity), delay: sec(cs(oldBox).transitionDelay) },
+      newBox: newBox ? { op: Number(cs(newBox).opacity), delay: sec(cs(newBox).transitionDelay), tier: newBox.dataset.tier } : null,
+      oldBoxExit: sec(cs(oldBox).transitionDelay),
+      htmlCap: sec(cs(htmlCap).transitionDelay),
+    }
+  })
+  let c = await chain()
+  check('chain step 0 shows only the start state', c.step === '0' && c.oldCap.op === 1 && c.oldBox.op === 1 && c.newCap.op === 0, JSON.stringify(c))
+  await page.keyboard.press('ArrowRight')
+  await wait(250)
+  c = await chain()
+  const draws = c.links.map((l) => l.delay + l.dur)
+  const delays = c.objs.map((o) => o.delay).sort((a, b) => a - b)
+  check('each part waits for the link that points at it', c.links.length === 3 && delays.length >= 2 && delays[0] >= draws[0] - 0.001 && Math.max(...delays) >= draws[1] - 0.001, JSON.stringify({ draws, delays }))
+  check('the second link draws after the first part is in', c.links[1].delay >= c.links[0].delay + c.links[0].dur - 0.001, JSON.stringify(c.links))
+  check('the old caption leaves at once and fast', c.oldCap.delay === 0 && c.oldCap.dur < 0.3, JSON.stringify(c.oldCap))
+  check('the new caption waits until the old one has left', c.newCap.delay >= c.oldCap.dur && c.newCap.op === 0, JSON.stringify({ o: c.oldCap, n: c.newCap }))
+  check('a repainted box holds the old paint while the new fades in', c.oldBox.op === 1 && c.newBox && c.newBox.op < 1 && c.newBox.tier === '5' && Math.abs(c.newBox.delay - 5 * 0.7) < 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
+  check('the repainted old box leaves after the new one has faded in', c.oldBox.delay >= c.newBox.delay + 0.45 - 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
+  check('the lowest tier of the chain is 0', c.links[0].delay === 0, JSON.stringify(c.links))
+  check('an HTML caption has a default delay', Math.abs(c.htmlCap - 0.27) < 0.01, String(c.htmlCap))
+  await page.screenshot({ path: path.join(shots, 'chain-mid.png') })
+  await wait(5200)
+  c = await chain()
+  check('chain settled: old gone, new shown', c.oldCap.op === 0 && c.oldBox.op === 0 && c.newCap.op === 1 && c.newBox.op === 1 && c.objs.every((o) => o.op === 1), JSON.stringify(c))
+  await page.screenshot({ path: path.join(shots, 'chain-end.png') })
+
+  // A repainted box that a link points at must not blink: from the first
+  // frame to the last, the old and the new copy together cover the spot.
+  await page.keyboard.press('ArrowLeft')
+  await wait(1500)
+  await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const op = (e) => Number(getComputedStyle(e).opacity)
+    const o = s.querySelector('g.st[data-hold]')
+    const n = s.querySelector('g.st[data-at="1"]:not([data-until]):has(rect[fill="#c97b2a"])')
+    window.__blink = []
+    const t0 = performance.now()
+    const tick = () => {
+      window.__blink.push([performance.now() - t0, op(o), op(n)])
+      if (performance.now() - t0 < 6500) requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await page.keyboard.press('ArrowRight')
+  await wait(6800)
+  const blink = await page.evaluate(() => window.__blink)
+  const cover = blink.map(([t, o, n]) => 1 - (1 - o) * (1 - n))
+  const low = Math.min(...cover)
+  check('a repainted box with an incoming link does not blink', blink.length > 100 && low > 0.9, `lowest cover ${low.toFixed(2)} over ${blink.length} frames`)
+  check('the repainted box ends on the new paint', blink[blink.length - 1][1] < 0.01 && blink[blink.length - 1][2] > 0.99, JSON.stringify(blink[blink.length - 1]))
+
+  // An older figure that has data-tier but no --t still delays by its tier.
+  const legacy = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    g.setAttribute('data-at', '1')
+    g.setAttribute('data-tier', '2')
+    s.querySelector('svg').appendChild(g)
+    const d = parseFloat(getComputedStyle(g).transitionDelay)
+    g.remove()
+    return d
+  })
+  check('data-tier without --t still sets the delay', Math.abs(legacy - 1.4) < 0.01, String(legacy))
+
+  // Stagger slide (10): plain data-at items still step; g.st groups fade
   // element by element, also above step 6; stepping back does not replay.
   const st = () => page.evaluate(() => {
     const s = document.querySelector('svg.bespoke-marp-active section')
@@ -171,7 +260,7 @@ async function state(page) {
   for (let i = 0; i < LAST_SLIDE_STEPS; i++) await page.keyboard.press('ArrowLeft')
   await wait(1200)
   let g = await st()
-  check('stagger step 0 hides plain items and groups', g.id === '9' && g.step === '0' && g.items === '0,0' && g.groups === '0/0,0,0,0', JSON.stringify(g))
+  check('stagger step 0 hides plain items and groups', g.id === '10' && g.step === '0' && g.items === '0,0' && g.groups === '0/0,0,0,0', JSON.stringify(g))
   check('draw joins the scoped figure class', /^\S+_wire draw$/.test(g.cls), g.cls)
   await page.keyboard.press('ArrowRight')
   await wait(1200)
@@ -237,11 +326,24 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 7/7', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
   check('print swaps video for still', pr.video === 'none' && pr.still === 'block', JSON.stringify(pr))
+
+  // record.cjs: the recording holds the slide's entry and step 0, with no
+  // wait for the navigation bar, and one file per slide.
+  const rec = path.join(deck, 'output', 'rec')
+  fs.rmSync(rec, { recursive: true, force: true })
+  const t0 = Date.now()
+  const recOut = require('child_process').execFileSync('node', [path.join(deck, '..', '..', 'motion-tools', 'record.cjs'), html, rec, '9'], {
+    encoding: 'utf8', env: { ...process.env, HOLD: '300', STEP0: '600', LEAD: '900' },
+  })
+  const took = (Date.now() - t0) / 1000
+  const entered = Number((recOut.match(/entered at ([\d.]+) s/) || [])[1])
+  check('record.cjs writes the slide and logs its entry time', fs.existsSync(path.join(rec, 's09.webm')) && entered >= 0.9 && entered < 1.8, recOut.trim())
+  check('record.cjs does not wait 2.6 s before recording', took < 6, `${took.toFixed(1)} s`)
 
   await browser.close()
   console.log(failed ? `${failed} failed` : 'all passed')
