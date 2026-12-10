@@ -31,7 +31,8 @@ async function state(page) {
 }
 
 ;(async () => {
-  const browser = await puppeteer.launch({ headless: 'new', args: ['--autoplay-policy=no-user-gesture-required'] })
+  // 'shell': screenshots under headless 'new' hung on 2026-12-10 (macOS, puppeteer from mermaid-cli).
+  const browser = await puppeteer.launch({ headless: 'shell', args: ['--autoplay-policy=no-user-gesture-required'] })
   const page = await browser.newPage()
   await page.setViewport({ width: 1280, height: 720 })
   await page.goto('file://' + html)
@@ -78,7 +79,9 @@ async function state(page) {
   // data-until: slide 7 hides elements again from their until step.
   // Entered from the end at step 3, then backwards to step 0, then forward.
   const untilExpected = { 3: '0,0,1', 2: '0,1,0', 1: '1,1,0', 0: '1,0,0' }
-  await page.keyboard.press('End')
+  await page.keyboard.press('End') // slide 8 at step 1
+  await page.keyboard.press('ArrowLeft') // slide 8 step 0
+  await page.keyboard.press('ArrowLeft') // slide 7 step 3
   for (let step = 3; step >= 0; step--) {
     if (step < 3) await page.keyboard.press('ArrowLeft')
     await new Promise((r) => setTimeout(r, 800))
@@ -92,6 +95,39 @@ async function state(page) {
     const u = await state(page)
     check(`until forward step ${step}`, u.id === '7' && u.step === String(step) && u.shown === untilExpected[step], JSON.stringify(u))
   }
+
+  // Theme motion on a figure merged by engine/motion-tools/merge_steps.py
+  // (slide 8): tokens reach the slide, the link draws, its target waits for it.
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await new Promise((r) => setTimeout(r, 1500))
+  const m0 = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const op = (sel) => getComputedStyle(s.querySelector(sel)).opacity
+    return { id: s.id, step: s.dataset.step, fade: getComputedStyle(s).getPropertyValue('--m-fade').trim(),
+      link: op('.st.link'), target: op('.st.obj[data-tier="1"]'), old: op('[data-until="1"]') }
+  })
+  check('theme tokens reach a minimal-dark slide', m0.fade === '.45s', JSON.stringify(m0))
+  check('merged figure step 0', m0.id === '8' && m0.step === '0' && m0.link === '0' && m0.target === '0' && m0.old === '1', JSON.stringify(m0))
+  await page.keyboard.press('ArrowRight')
+  await new Promise((r) => setTimeout(r, 100))
+  const m1 = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const path = getComputedStyle(s.querySelector('.draw'))
+    const target = getComputedStyle(s.querySelector('.st.obj[data-tier="1"]'))
+    return { step: s.dataset.step, anim: path.animationName, dash: path.strokeDasharray, delay: target.transitionDelay, targetOp: target.opacity }
+  })
+  check('link draws on its step (m-draw)', m1.step === '1' && m1.anim === 'm-draw', JSON.stringify(m1))
+  check('target waits for the link (tier 1 delay)', m1.delay === '0.45s' && Number(m1.targetOp) < 0.2, JSON.stringify(m1))
+  await page.screenshot({ path: path.join(shots, 'merged-mid.png') })
+  await new Promise((r) => setTimeout(r, 1500))
+  const m2 = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const op = (sel) => getComputedStyle(s.querySelector(sel)).opacity
+    return { link: op('.st.link'), target: op('.st.obj[data-tier="1"]'), old: op('[data-until="1"]') }
+  })
+  check('merged figure step 1 settled', m2.link === '1' && m2.target === '1' && m2.old === '0', JSON.stringify(m2))
+  await page.screenshot({ path: path.join(shots, 'merged-end.png') })
 
   // Video: plays on entry from the start, pauses on exit.
   await page.keyboard.press('Home')
@@ -131,7 +167,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)

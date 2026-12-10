@@ -807,3 +807,78 @@ section.references ul > li {
 section.references ul > li::before {
     display: none;
 }
+
+/* --------------------------------------------------------------
+   Motion: timing tokens and rules for stepped figures
+
+   The engine (engine/motion.js) hides [data-at=k] before step k and
+   fades it with a --d delay. These rules add the house motion on top,
+   keyed on section[data-step]; docs/motion.md says how to use them.
+   engine/motion-tools/merge_steps.py writes the data-tier, .draw,
+   --i and --j hooks. The step selectors below cover steps 1 to 6.
+   -------------------------------------------------------------- */
+:root {
+  --m-fade: .45s;                          /* appear, disappear, crossfade */
+  --m-draw: .7s;                           /* a connector drawing itself */
+  --m-move: 1s;                            /* something travelling or splitting */
+  --m-emph: .4s;                           /* colour or weight change on an element already there */
+  --m-stagger: 45ms;                       /* between peers (letters, bits, cells) */
+  --m-after-link: .45s;                    /* an object waits for the link that points at it */
+  --ease-fade: ease;
+  --ease-draw: cubic-bezier(.4, 0, .2, 1);
+  --ease-move: cubic-bezier(.6, 0, .2, 1); /* slow start, decisive landing */
+}
+
+/* Order inside a step (merge_steps.py sets data-tier) */
+section [data-tier="1"] { --d: var(--m-after-link); }
+section [data-tier="2"] { --d: calc(var(--m-after-link) * 2); }
+
+/* A state that a later step replaces (data-until) leaves faster than the
+   new one arrives */
+section[data-steps] [data-until] { transition-duration: calc(var(--m-fade) * .6); }
+
+/* Peers inside a step arrive in reading order: opt in per slide with .stagger.
+   The group stays visible and each element fades on its own, --j apart. */
+section.stagger[data-steps] [data-at]:not([data-until]) { opacity: 1; }
+section.stagger[data-steps] [data-at] > * {
+  transition: opacity var(--m-fade) var(--ease-fade) calc(var(--d, 0s) + var(--j, 0) * var(--m-stagger));
+}
+section.stagger[data-step="0"] [data-at="1"] > *,
+section.stagger[data-step="0"] [data-at="2"] > *,
+section.stagger[data-step="1"] [data-at="2"] > *,
+section.stagger[data-step="0"] [data-at="3"] > *,
+section.stagger[data-step="1"] [data-at="3"] > *,
+section.stagger[data-step="2"] [data-at="3"] > *,
+section.stagger[data-step="0"] [data-at="4"] > *,
+section.stagger[data-step="1"] [data-at="4"] > *,
+section.stagger[data-step="2"] [data-at="4"] > *,
+section.stagger[data-step="3"] [data-at="4"] > *,
+section.stagger[data-step="0"] [data-at="5"] > *,
+section.stagger[data-step="1"] [data-at="5"] > *,
+section.stagger[data-step="2"] [data-at="5"] > *,
+section.stagger[data-step="3"] [data-at="5"] > *,
+section.stagger[data-step="4"] [data-at="5"] > *,
+section.stagger[data-step="0"] [data-at="6"] > *,
+section.stagger[data-step="1"] [data-at="6"] > *,
+section.stagger[data-step="2"] [data-at="6"] > *,
+section.stagger[data-step="3"] [data-at="6"] > *,
+section.stagger[data-step="4"] [data-at="6"] > *,
+section.stagger[data-step="5"] [data-at="6"] > * { opacity: 0; transition-delay: 0s; }
+
+/* Connectors draw from tail to head on the step that adds them; the
+   arrowhead appears when the line arrives. Later steps show them drawn. */
+section[data-step="1"] [data-at="1"] .draw,
+section[data-step="2"] [data-at="2"] .draw,
+section[data-step="3"] [data-at="3"] .draw,
+section[data-step="4"] [data-at="4"] .draw,
+section[data-step="5"] [data-at="5"] .draw,
+section[data-step="6"] [data-at="6"] .draw {
+  stroke-dasharray: 1;
+  animation: m-draw var(--m-draw) var(--ease-draw) var(--d, 0s) both;
+}
+@keyframes m-draw {
+  from { stroke-dashoffset: 1; marker-end: none; }
+  99% { marker-end: none; }
+  to { stroke-dashoffset: 0; }
+}
+

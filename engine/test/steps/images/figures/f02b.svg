@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+<rect x="40" y="100" width="200" height="100" rx="10" fill="#3b6e8f" stroke="#ddd" stroke-width="2"/>
+<text x="140" y="160" fill="#fff" font-size="28" text-anchor="middle">source</text>
+<path d="M240 150 L350 150" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="350" y="100" width="200" height="100" rx="10" fill="#3b6e8f" stroke="#ddd" stroke-width="2"/>
+<text x="450" y="160" fill="#fff" font-size="28" text-anchor="middle">target</text>
+</svg>
