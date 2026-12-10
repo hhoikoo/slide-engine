@@ -1,8 +1,10 @@
 // Record each slide's step sequence as a webm with puppeteer's screencast.
 // usage: node record.cjs slides.html outdir [slide numbers, 1-based]
+const fs = require("fs");
 const path = require("path");
-const puppeteer = require(path.resolve(__dirname, "../../node_modules/puppeteer"));
+const puppeteer = require("puppeteer");
 const [html, out, ...only] = process.argv.slice(2);
+fs.mkdirSync(out, { recursive: true });
 const HOLD = +process.env.HOLD || 2600; // ms after each key press
 (async () => {
   const b = await puppeteer.launch({ args: ["--allow-file-access-from-files"] });

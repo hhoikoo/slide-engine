@@ -4,6 +4,7 @@
     "@marp-team/marp-cli": "^4.x",
     "@mermaid-js/mermaid-cli": "^11.15.0",
     "js-yaml": "^4.1.0",
-    "markdown-it-cjk-friendly": "^1.x"
+    "markdown-it-cjk-friendly": "^1.x",
+    "puppeteer": "^24.43.1"
   }
 }

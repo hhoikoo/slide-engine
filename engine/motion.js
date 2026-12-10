@@ -86,20 +86,44 @@ function expandStepsForPrint(html) {
  * CSS that hides each data-at element before its step and each data-until
  * element from its step on, up to `max` steps. The two sets of rules are
  * independent, so an element with both is shown for at <= step < until.
+ *
+ * It also writes the motion rules that need one selector per step, for the
+ * hooks merge_steps.py puts in a figure (docs/motion.md):
+ * - a .draw connector draws on the step that adds it, and shows drawn on
+ *   later steps and when the step goes back (data-motion-dir="back");
+ * - on a .stagger slide, the elements of a g.st group are hidden before
+ *   the group's step, so the theme can fade them in one by one.
+ * The timing comes from the theme's tokens, with the house values as
+ * fallbacks for themes that do not define them.
  */
 function stepCss(max) {
   const hidden = [];
+  const stagger = [];
+  const draw = [];
   for (let k = 1; k <= max; k++) {
     for (let s = 0; s < k; s++) {
       hidden.push(`section[data-step="${s}"] [data-at="${k}"]`);
+      stagger.push(`section.stagger[data-step="${s}"] g.st[data-at="${k}"] > *`);
     }
     for (let s = k; s <= max; s++) {
       hidden.push(`section[data-step="${s}"] [data-until="${k}"]`);
     }
+    draw.push(`section[data-step="${k}"] [data-at="${k}"] .draw`);
   }
   return `
 section[data-steps] [data-at], section[data-steps] [data-until] { transition: opacity .45s ease var(--d, 0s); }
 ${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
+${stagger.join(",\n")} { opacity: 0; --m-st-delay: 0s; }
+${draw.join(",\n")} {
+  stroke-dasharray: 1;
+  animation: m-draw var(--m-draw, .7s) var(--ease-draw, cubic-bezier(.4, 0, .2, 1)) var(--d, 0s) both;
+}
+section[data-motion-dir="back"] [data-at] .draw { animation: none; }
+@keyframes m-draw {
+  from { stroke-dashoffset: 1; marker-end: none; }
+  99% { marker-end: none; }
+  to { stroke-dashoffset: 0; }
+}
 @media print {
   section[data-steps], section[data-steps] *,
   section[data-steps] *::before, section[data-steps] *::after {
@@ -123,6 +147,27 @@ img.motion-poster { display: none !important; }
 }
 `;
 
+/**
+ * ffmpeg's own VP8 and VP9 decoders drop a WebM's alpha channel, so the
+ * still of a transparent video would come out opaque. Force libvpx for a
+ * WebM; any other file, or a failed probe, keeps ffmpeg's default.
+ */
+function alphaDecoder(videoPath) {
+  if (!/\.webm$/i.test(videoPath)) return [];
+  try {
+    const codec = execFileSync(
+      "ffprobe",
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", videoPath],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+    if (codec === "vp9") return ["-c:v", "libvpx-vp9"];
+    if (codec === "vp8") return ["-c:v", "libvpx"];
+  } catch (err) {
+    // no ffprobe: fall through to the default decoder
+  }
+  return [];
+}
+
 /** Finds or makes the still shown in print for a video file. */
 function posterFor(videoPath) {
   const dir = path.dirname(videoPath);
@@ -141,7 +186,8 @@ function posterFor(videoPath) {
     fs.mkdirSync(genDir, { recursive: true });
     execFileSync(
       "ffmpeg",
-      ["-loglevel", "error", "-y", "-sseof", "-0.1", "-i", videoPath, "-update", "1", "-frames:v", "1", gen],
+      ["-loglevel", "error", "-y", "-sseof", "-0.1", ...alphaDecoder(videoPath),
+        "-i", videoPath, "-update", "1", "-frames:v", "1", gen],
       { stdio: ["ignore", "ignore", "pipe"] },
     );
     return gen;
@@ -179,13 +225,24 @@ const RUNTIME = `<script>
   var FRAG = 'data-bespoke-marp-fragment';
   var printing = false;
   function slideOf(el) { return el.closest('svg[data-marpit-svg]') || el.closest('section'); }
+  // data-motion-dir says how the current step was reached: "back" when the
+  // step went down or the slide was entered past step 0 (from the next
+  // slide), so the theme shows that step settled instead of replaying it.
   function syncSteps() {
     document.querySelectorAll('section[data-steps]').forEach(function (s) {
       var marks = s.querySelectorAll(':scope > .motion-marker');
       if (!marks.length || !marks[0].hasAttribute(FRAG)) return;
       var n = printing ? marks.length : 0;
       if (!printing) marks.forEach(function (m) { if (m.getAttribute(FRAG) === 'active') n++; });
-      if (s.getAttribute('data-step') !== String(n)) s.setAttribute('data-step', String(n));
+      var slide = slideOf(s);
+      var active = !!slide && slide.classList.contains('bespoke-marp-active');
+      var prev = Number(s.getAttribute('data-step'));
+      var dir = s.getAttribute('data-motion-dir');
+      if (n !== prev) dir = n < prev ? 'back' : 'fwd';
+      if (active && !s._motionActive && n > 0) dir = 'back';
+      s._motionActive = active;
+      if (dir && s.getAttribute('data-motion-dir') !== dir) s.setAttribute('data-motion-dir', dir);
+      if (prev !== n) s.setAttribute('data-step', String(n));
     });
   }
   function syncVideos() {

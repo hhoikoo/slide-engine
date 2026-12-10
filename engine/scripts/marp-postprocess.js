@@ -95,11 +95,14 @@ function inlineImgSrc(html) {
 }
 
 /**
- * Copies local video files and their stills to <html dir>/media/ and rewrites
- * the video src, poster and print still to the relative copies.
+ * Copies local video files and their stills to <html dir>/media/, which it
+ * empties first, and rewrites the video src, poster and print still to the
+ * relative copies.
  */
 function copyMedia(html, htmlFile) {
   const mediaDir = path.join(path.dirname(htmlFile), 'media')
+  // Start empty, so a video the deck no longer uses is not left behind.
+  fs.rmSync(mediaDir, { recursive: true, force: true })
   const copied = new Map()
   const copy = (src) => {
     const filePath = decodeURIComponent(src)

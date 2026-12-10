@@ -21,6 +21,19 @@ function check(name, ok, detail) {
   if (!ok) failed++
 }
 
+// Slide 9, the last slide, has 7 steps; End lands on its last step.
+const LAST_SLIDE_STEPS = 7
+
+async function wait(ms) {
+  await new Promise((r) => setTimeout(r, ms))
+}
+
+// Slide 8 at its last step (1), entered backwards from slide 9.
+async function toSlide8End(page) {
+  await page.keyboard.press('End')
+  for (let i = 0; i <= LAST_SLIDE_STEPS; i++) await page.keyboard.press('ArrowLeft')
+}
+
 async function state(page) {
   return page.evaluate(() => {
     const slide = document.querySelector('svg.bespoke-marp-active')
@@ -79,7 +92,7 @@ async function state(page) {
   // data-until: slide 7 hides elements again from their until step.
   // Entered from the end at step 3, then backwards to step 0, then forward.
   const untilExpected = { 3: '0,0,1', 2: '0,1,0', 1: '1,1,0', 0: '1,0,0' }
-  await page.keyboard.press('End') // slide 8 at step 1
+  await toSlide8End(page) // slide 8 at step 1
   await page.keyboard.press('ArrowLeft') // slide 8 step 0
   await page.keyboard.press('ArrowLeft') // slide 7 step 3
   for (let step = 3; step >= 0; step--) {
@@ -98,7 +111,14 @@ async function state(page) {
 
   // Theme motion on a figure merged by engine/motion-tools/merge_steps.py
   // (slide 8): tokens reach the slide, the link draws, its target waits for it.
-  await page.keyboard.press('End')
+  // Entered backwards on its last step, the link shows drawn, not replayed.
+  await toSlide8End(page)
+  await wait(100)
+  const mb = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    return { id: s.id, step: s.dataset.step, dir: s.dataset.motionDir, anim: getComputedStyle(s.querySelector('.draw')).animationName }
+  })
+  check('entering backwards does not replay the draw', mb.id === '8' && mb.step === '1' && mb.dir === 'back' && mb.anim === 'none', JSON.stringify(mb))
   await page.keyboard.press('ArrowLeft')
   await new Promise((r) => setTimeout(r, 1500))
   const m0 = await page.evaluate(() => {
@@ -128,6 +148,51 @@ async function state(page) {
   })
   check('merged figure step 1 settled', m2.link === '1' && m2.target === '1' && m2.old === '0', JSON.stringify(m2))
   await page.screenshot({ path: path.join(shots, 'merged-end.png') })
+
+  // Stagger slide (9): plain data-at items still step; g.st groups fade
+  // element by element, also above step 6; stepping back does not replay.
+  const st = () => page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const op = (e) => getComputedStyle(e).opacity
+    const d = s.querySelector('.draw')
+    return {
+      id: s.id, step: s.dataset.step, dir: s.dataset.motionDir || '',
+      items: [...s.querySelectorAll('li[data-at]')].map(op).join(','),
+      groups: [...s.querySelectorAll('g.st')].map((g) => [...g.children].map(op).join('/')).join(','),
+      anim: getComputedStyle(d).animationName, cls: d.getAttribute('class'),
+    }
+  })
+  await page.keyboard.press('End')
+  for (let i = 0; i < LAST_SLIDE_STEPS; i++) await page.keyboard.press('ArrowLeft')
+  await wait(1200)
+  let g = await st()
+  check('stagger step 0 hides plain items and groups', g.id === '9' && g.step === '0' && g.items === '0,0' && g.groups === '0/0,0,0,0', JSON.stringify(g))
+  check('draw joins the scoped figure class', /^\S+_wire draw$/.test(g.cls), g.cls)
+  await page.keyboard.press('ArrowRight')
+  await wait(1200)
+  g = await st()
+  check('stagger step 1', g.step === '1' && g.items === '1,0' && g.groups === '1/1,0,0,0', JSON.stringify(g))
+  await page.keyboard.press('ArrowRight')
+  await wait(100)
+  g = await st()
+  check('stagger step 2 draws its link', g.step === '2' && g.dir === 'fwd' && g.anim === 'm-draw', JSON.stringify(g))
+  await page.screenshot({ path: path.join(shots, 'stagger-mid.png') })
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await wait(1200)
+  g = await st()
+  check('stagger step 6 keeps the step 7 group and item hidden', g.step === '6' && g.items === '1,0' && g.groups === '1/1,1,1,0', JSON.stringify(g))
+  await page.keyboard.press('ArrowRight')
+  await wait(1200)
+  g = await st()
+  check('stagger step 7', g.step === '7' && g.items === '1,1' && g.groups === '1/1,1,1,1', JSON.stringify(g))
+  await page.screenshot({ path: path.join(shots, 'stagger-end.png') })
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft')
+  await wait(100)
+  g = await st()
+  check('stepping back to step 2 does not replay its draw', g.step === '2' && g.dir === 'back' && g.anim === 'none', JSON.stringify(g))
+  await wait(1200)
+  g = await st()
+  check('stepping back to step 2 hides later steps', g.items === '1,0' && g.groups === '1/1,1,1,0', JSON.stringify(g))
 
   // Video: plays on entry from the start, pauses on exit.
   await page.keyboard.press('Home')
@@ -167,7 +232,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 7/7', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)

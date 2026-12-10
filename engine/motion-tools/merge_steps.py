@@ -13,8 +13,8 @@ element with the step it first appears in:
 
 Consecutive new lines of one step are wrapped in one <g class="st"> so a
 box and its label arrive together. Connectors (stroked, unfilled paths and
-lines without a dash pattern) get class "draw" and pathLength="1" so CSS can
-draw them in the direction they point.
+lines without a dash pattern) get "draw" added to their class and
+pathLength="1" so CSS can draw them in the direction they point.
 
 Usage: merge_steps.py OUT.svg a.svg b.svg [c.svg ...]
 """
@@ -84,6 +84,13 @@ def is_connector(ln):
 
 def add_attrs(ln, attrs):
     return re.sub(r"^(\s*<\w+)", lambda m: m.group(1) + attrs, ln, count=1)
+
+
+def add_class(ln, cls):
+    """Add cls to the element's class list, or give it one."""
+    if re.search(r'\sclass="', ln):
+        return re.sub(r'(\sclass=")([^"]*)"', lambda m: f'{m.group(1)}{(m.group(2) + " " + cls).strip()}"', ln, count=1)
+    return add_attrs(ln, f' class="{cls}"')
 
 
 def main(out, files):
@@ -203,7 +210,9 @@ def main(out, files):
         for r in run:
             l = r[0]
             if is_connector(l):
-                l = add_attrs(l, ' class="draw" pathLength="1"')
+                if "pathLength=" not in l:
+                    l = add_attrs(l, ' pathLength="1"')
+                l = add_class(l, "draw")
             l = add_attrs(l, f' style="--j:{order.get(id(r), 0)}"') if 'style="' not in l else l
             out_lines.append("  " + l.strip())
         out_lines.append("</g>")
