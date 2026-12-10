@@ -827,6 +827,7 @@ section.references ul > li::before {
   --m-stagger: 45ms;                       /* between peers (cells of a row, items of a queue) */
   --m-after-link: var(--m-draw);           /* a part waits for the link that points at it: as long as the link takes to draw */
   --m-exit: calc(var(--m-fade) * .6);      /* what a replaced part takes to leave */
+  --m-ghost: .3;                           /* opacity of the old copy of a resent connector while the new one draws over it */
   --ease-fade: ease;
   --ease-draw: cubic-bezier(.4, 0, .2, 1);
   --ease-move: cubic-bezier(.6, 0, .2, 1); /* slow start, decisive landing */

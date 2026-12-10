@@ -21,8 +21,11 @@ element with the step it appears in:
                    reads as a colour transition, not a dip
   style="--to:n"   on a held element: the tier of the element that repaints
                    it, so it leaves after that one has arrived
-  style="--to-dur:var(--m-draw)"  on a held connector that a replay draws again:
+  style="--to-dur:var(--m-draw)"  on a held connector that a new connector draws over:
                    it leaves when the new copy has finished drawing
+  data-ghost="1"   on a held connector whose new copy differs in data-replay alone
+                   (a resend in the same colour): the old copy dims while the new
+                   one draws, so the viewer sees it. A colour repaint has none
   style="--d-extra:Ns"  on a part whose line has data-d="N": the deck's own delay,
                    added to its tier delay; a held element gets --to-extra with
                    the delay of the part that repaints it
@@ -95,6 +98,17 @@ def body(lines):
 # copy that draws again; on any other part, a dashed link included, it is ignored.
 BOOKKEEPING = ("data-d",)
 REPLAY = ("data-replay", "data-r")
+
+
+def replay_only(a, b):
+    """True when two lines differ in their replay marker alone: the same message sent again."""
+    def bare(ln):
+        s = re.sub(r"\s+", " ", ln.strip())
+        for at in BOOKKEEPING + REPLAY:
+            s = re.sub(rf'\s{at}="[^"]*"', "", s)
+        return s
+    rv = lambda ln: tuple(attr(ln, at) for at in REPLAY)
+    return bare(a) == bare(b) and rv(a) != rv(b)
 
 
 def key(ln):
@@ -241,13 +255,6 @@ def bbox(ln):
         x0 = x - w / 2 if anchor == "middle" else x - w if anchor == "end" else x
         return (x0, y - fs * 0.9, x0 + w, y + fs * 0.25)
     return None
-
-
-def union(boxes):
-    boxes = [b for b in boxes if b]
-    if not boxes:
-        return None
-    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
 def inside(pt, box, pad):
@@ -446,7 +453,8 @@ def main(out, files):
         arriving = [r for r in rows if r.at == k]
         # an object that leaves one place and arrives at another: a move of the whole
         # object, so the box travels with its text
-        for okey in {r.okey for r in leaving if r.okey}:
+        # in row order: a set would number the moves by hash order, which changes per run
+        for okey in dict.fromkeys(r.okey for r in leaving if r.okey):
             olds_o = [r for r in leaving if r.okey == okey and id(r) not in moved_now]
             news_o = [r for r in arriving if r.okey == okey and id(r) not in moved_now]
             if not olds_o or not news_o:
@@ -560,13 +568,15 @@ def main(out, files):
     for at in range(n):
         mine = [g for g in groups if g[0] != "static" and g[1][0].at == at]
         has_link = any(g[0] == "link" for g in mine)
-        box = {id(g): union([bbox(r.line) for r in g[1]]) for g in mine if g[0] == "obj"}
+        # the boxes of a group's elements, not their hull: a group of spread
+        # elements (values and a far caption) has a hull that holds parts it is not
+        box = {id(g): [b for b in (bbox(r.line) for r in g[1]) if b] for g in mine if g[0] == "obj"}
         edge = {id(g): ends(g[1][0].line) for g in mine if g[0] == "link"}
         into, outof = [], []  # (link, obj): link ends in obj; (obj, link): link starts in obj
         for lg in [g for g in mine if g[0] == "link"]:
             a, b = edge[id(lg)]
             for og in [g for g in mine if g[0] == "obj"]:
-                ina, inb = inside(a, box[id(og)], 4), inside(b, box[id(og)], 6)
+                ina, inb = any(inside(a, bx, 4) for bx in box[id(og)]), any(inside(b, bx, 6) for bx in box[id(og)])
                 if ina and inb:
                     continue
                 if inb:
@@ -620,6 +630,10 @@ def main(out, files):
         if r0.hold and r0.pair is not None and is_connector(r0.pair.line):
             # the new copy draws over this one: it leaves when the draw has finished
             to += ";--to-dur:var(--m-draw,.7s)"
+            # a resend is the same colour as the copy it draws over: only then does
+            # the old copy dim, so the viewer sees it; a plain repaint shows its colour change
+            if replay_only(r0.line, r0.pair.line):
+                extra += ' data-ghost="1"'
         if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
             to += f";--to-extra:{dval(r0.pair):g}s"
         if dval(r0) is not None:

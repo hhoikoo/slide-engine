@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+<rect x="40" y="60" width="200" height="180" rx="10" fill="#3b6e8f" stroke="#ddd" stroke-width="2"/>
+<text x="140" y="160" fill="#fff" font-size="28" text-anchor="middle">client</text>
+<rect x="660" y="60" width="200" height="180" rx="10" fill="#3b6e8f" stroke="#ddd" stroke-width="2"/>
+<text x="760" y="160" fill="#fff" font-size="28" text-anchor="middle">server</text>
+<g class="st link" data-at="0" data-until="1" data-tier="0" data-hold="1" data-ghost="1" style="--i:0;--t:0;--to:0;--to-dur:var(--m-draw,.7s)">
+  <path style="--j:2" class="draw" pathLength="1" data-replay="1" d="M240 110 L660 110" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st link" data-at="1" data-tier="0" style="--i:0;--t:0">
+  <path style="--j:0" class="draw" pathLength="1" data-replay="2" d="M240 110 L660 110" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st link" data-at="0" data-until="1" data-tier="0" data-hold="1" style="--i:1;--t:0;--to:0;--to-dur:var(--m-draw,.7s)">
+  <path style="--j:5" class="draw" pathLength="1" d="M240 210 L660 210" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st link" data-at="1" data-tier="0" style="--i:1;--t:0">
+  <path style="--j:1" class="draw" pathLength="1" d="M240 210 L660 210" fill="none" stroke="#0b62b0" stroke-width="3"/>
+</g>
+</svg>

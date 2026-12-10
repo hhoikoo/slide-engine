@@ -251,6 +251,15 @@ def main():
         check(f"the held connector leaves after the draw ({attr})", old and "--to-dur:var(--m-draw" in old[0].get("style"), str([g.get("style") for g in old]))
         root, out, err = merge([[rect(20, 20), msg(1, attr)], [rect(20, 20), msg(1, attr)]])
         check(f"an unchanged {attr} stays static", not groups(root) or all(g.get("data-until") is None for g in groups(root)), str([g.attrib for g in groups(root)]))
+    # only a resend in the same colour is a ghost: a plain repaint, or a repaint that also resends, is not
+    gh = lambda root: [g for g in groups(root) if g.get("data-ghost")]
+    root, _, _ = merge([[rect(20, 20), msg(1)], [rect(20, 20), msg(2)]])
+    check("a resend in the same colour marks its old copy data-ghost", len(gh(root)) == 1 and gh(root)[0].get("data-hold") == "1", str([g.attrib for g in groups(root)]))
+    plain = lambda c: f'<path d="M140 50 L300 50" fill="none" stroke="{c}"/>'
+    root, _, _ = merge([[rect(20, 20), plain("#9e1f26")], [rect(20, 20), plain("#0b62b0")]])
+    check("a plain colour repaint of a connector has no ghost", not gh(root) and any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
+    root, _, _ = merge([[rect(20, 20), '<path data-replay="1" d="M140 50 L300 50" fill="none" stroke="#9e1f26"/>'], [rect(20, 20), '<path data-replay="2" d="M140 50 L300 50" fill="none" stroke="#0b62b0"/>']])
+    check("a resend in another colour has no ghost", not gh(root), str([g.attrib for g in groups(root)]))
     tx = lambda r: f'<text data-replay="{r}" x="60" y="100" font-size="20" fill="#9e1f26">miss</text>'
     root, out, err = merge([[rect(20, 20), tx(1)], [rect(20, 20), tx(2)]])
     check("a changed data-replay on a text is ignored", not groups(root), str([g.attrib for g in groups(root)]))
@@ -281,6 +290,46 @@ def main():
     check("the repainted box waits for its link", new.get("data-tier") == "1", str(new.attrib))
     check("the old copy carries the exit tier of the new one", "--to:1" in old.get("style"), old.get("style"))
     check("a held copy without a link has exit tier 0", "--to:0" in group_with(merge([[rect(20, 20, "#555555")], [rect(20, 20, "#0b62b0")]])[0], "rect", fill="#555555").get("style"))
+
+    # values and a far caption fall into one group; the hull of that group is not the group.
+    # A link that starts in the gap between them, at a shown part, is not a link that
+    # leaves the group: both links are tier 0 and both values wait for them (tier 1).
+    circ = lambda cx, cy: f'<circle cx="{cx}" cy="{cy}" r="32" fill="#fff" stroke="#141110"/>'
+    val = lambda x, y, t: f'<text x="{x}" y="{y}" font-size="18" text-anchor="middle" fill="#141110">{t}</text>'
+    cap = '<text x="20" y="32" font-size="18" text-anchor="start" fill="#66615e">forward pass: values</text>'
+    base = [circ(110, 215), circ(370, 90), circ(370, 340)]
+    root, _, _ = merge([base, base + [arrow(138.8, 201.1, 338.5, 105.2), arrow(138.8, 228.9, 338.5, 324.8), val(370, 46, "0.5"), val(370, 296, "0.3"), cap]])
+    up = group_with(root, "path", d="M138.8 201.1 L338.5 105.2").get("data-tier")
+    down = group_with(root, "path", d="M138.8 228.9 L338.5 324.8").get("data-tier")
+    vals = group_with(root, "text", y="46").get("data-tier")
+    check("a link that starts in the hull of a spread group is still tier 0", (up, down) == ("0", "0"), f"links {up}, {down}")
+    check("the values wait for the links, not behind them", vals == "1", f"values {vals}")
+    # a link that does start at a part of the group (a box with its label) still waits for it
+    root, _, _ = merge([[], [rect(20, 20), label(80, 55, "a"), arrow(140, 50, 200, 50)]])
+    check("a link that leaves a new box still waits for it", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
+
+    # the same input merges to the same bytes under any hash seed: two boxes with texts that
+    # both move in one step are numbered in row order, not in set order
+    def box_with(x, y, name, val):
+        return [rect(x, y), label(x + 60, y + 25, name), label(x + 60, y + 50, val)]
+    series = [
+        [*box_with(20, 20, "C", "300"), *box_with(20, 120, "D", "250"), *box_with(20, 220, "E", "100")],
+        [*box_with(300, 20, "C", "300"), *box_with(300, 120, "D", "250"), *box_with(300, 220, "E", "100")],
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, body in enumerate(series):
+            p = os.path.join(d, f"s{i}.svg")
+            open(p, "w", encoding="utf-8").write("\n".join([HEAD] + body + ["</svg>"]) + "\n")
+            paths.append(p)
+        outs = []
+        for seed in ("0", "1", "2", "3", "4", "5"):
+            o = os.path.join(d, "o.svg")
+            r = subprocess.run([sys.executable, os.path.join(HERE, "merge_steps.py"), o, *paths], capture_output=True, text=True, env={**os.environ, "PYTHONHASHSEED": seed})
+            outs.append((open(o, "rb").read(), r.stdout, r.stderr))
+        moves = outs[0][0].count(b"data-move=")
+        check("the hash seed test input has moves", moves >= 6, str(moves))
+        check("merged bytes, stub and warnings are the same under six hash seeds", all(o == outs[0] for o in outs))
 
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0

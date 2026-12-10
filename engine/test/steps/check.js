@@ -21,10 +21,10 @@ function check(name, ok, detail) {
   if (!ok) failed++
 }
 
-// Slide 10 has 7 steps; two slides follow it, so End plus two ArrowLeft
-// presses land on its last step.
+// Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
+// its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 3 // slide 12 has one step
+const SLIDES_AFTER_10 = 5 // slides 12 and 13 have one step each
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -541,7 +541,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -626,6 +626,118 @@ async function state(page) {
   const flash = at0.filter((f) => f.ops !== '1,0,0')
   check('entering by link shows step 0 without fading from the final step', at0.length > 10 && flash.length === 0, `${flash.length} of ${at0.length} frames differ, first ${JSON.stringify(flash[0])}`)
   await jump.close()
+
+  // A stepped slide whose step changes while it is off screen (a link or
+  // reload on a later slide, then a key press or a jump within a second)
+  // snaps to the new step: the fades must not run off screen and show at
+  // entry. Slide 8 has a part with a tier delay of 1.4 s, so a change that
+  // animates off screen is still visible when the slide is entered.
+  const sample = (pg, ms) => pg.evaluate((ms) => new Promise((resolve) => {
+    const out = []
+    const t0 = performance.now()
+    const tick = () => {
+      const svg = document.querySelector('svg.bespoke-marp-active')
+      const s = svg && svg.querySelector('section')
+      if (s && s.id === '8') out.push({ t: Math.round(performance.now() - t0), step: s.dataset.step, ops: [...s.querySelectorAll('[data-at], [data-until]')].map((e) => Number(getComputedStyle(e).opacity).toFixed(2)).join() })
+      if (performance.now() - t0 < ms) requestAnimationFrame(tick); else resolve(out)
+    }
+    tick()
+  }), ms)
+
+  // Backward jump: load on slide 9, press Left at once. Slide 8 is entered on
+  // its last step with link and target drawn and the grey box gone.
+  const bj = await browser.newPage()
+  await bj.setViewport({ width: 1280, height: 720 })
+  await bj.goto('file://' + html + '#9')
+  await bj.evaluate(() => document.fonts.ready)
+  const bjSamples = sample(bj, 2500)
+  await wait(100)
+  await bj.keyboard.press('ArrowLeft')
+  const bjFrames = (await bjSamples).filter((f) => f.step === '1')
+  const bjWrong = bjFrames.filter((f) => f.ops !== '1.00,1.00,0.00')
+  check('backward jump to a stepped slide shows its last step at once', bjFrames.length > 20 && bjWrong.length === 0, `${bjWrong.length} of ${bjFrames.length} frames differ, first ${JSON.stringify(bjWrong[0])}`)
+  await bj.close()
+
+  // Forward jump: load on slide 9, jump to slide 7 by link, then step forward
+  // into slide 8. Slide 8 still holds step 1 from the load, and is entered at
+  // step 0: its parts are hidden and the grey box present from the first frame.
+  const fj = await browser.newPage()
+  await fj.setViewport({ width: 1280, height: 720 })
+  await fj.goto('file://' + html + '#9')
+  await fj.evaluate(() => document.fonts.ready)
+  await wait(2500)
+  await fj.evaluate(() => { location.hash = '#7' })
+  await wait(300)
+  const fjSamples = sample(fj, 4500)
+  for (let i = 0; i < 4; i++) await fj.keyboard.press('ArrowRight') // slide 7 steps 1..3, then slide 8
+  const fjFrames = (await fjSamples).filter((f) => f.step === '0')
+  const fjWrong = fjFrames.filter((f) => f.ops !== '0.00,0.00,1.00')
+  check('forward entry after a jump shows step 0 without a fade out', fjFrames.length > 20 && fjWrong.length === 0, `${fjWrong.length} of ${fjFrames.length} frames differ, first ${JSON.stringify(fjWrong[0])}`)
+  await wait(500)
+  const stepSamples = sample(fj, 3000)
+  await fj.keyboard.press('ArrowRight')
+  const stepFrames = (await stepSamples).filter((f) => f.step === '1')
+  const mid = stepFrames.filter((f) => { const o = Number(f.ops.split(',')[1]); return o > 0.05 && o < 0.95 })
+  const lastOps = stepFrames.length ? stepFrames[stepFrames.length - 1].ops : ''
+  check('arrow-key stepping still fades its parts in', mid.length >= 3 && lastOps === '1.00,1.00,0.00', `${mid.length} mid frames of ${stepFrames.length}, last ${lastOps}`)
+  await fj.close()
+
+  // A resent message (data-replay) is the same colour as the copy it draws
+  // over, so the held old copy must show: it fades to a low opacity as the new
+  // draw starts and leaves when the draw ends. The line never goes missing.
+  const rp = await browser.newPage()
+  await rp.setViewport({ width: 1280, height: 720 })
+  await rp.goto('file://' + html + '#13')
+  await rp.evaluate(() => document.fonts.ready)
+  await wait(800)
+  await rp.evaluate(() => {
+    const s = document.querySelector('section[id="13"]')
+    const old = s.querySelector('[data-until="1"][data-ghost]')
+    const fresh = [...s.querySelectorAll('[data-at="1"]')].find((g) => g.querySelector('[data-replay]'))
+    const path = fresh.querySelector('.draw')
+    // the plain colour repaint: its old copy is held, never dimmed
+    const plainOld = s.querySelector('[data-until="1"]:not([data-ghost])')
+    const plainPath = [...s.querySelectorAll('[data-at="1"] .draw')].find((p) => !p.hasAttribute('data-replay'))
+    window.__rp = []
+    const t0 = performance.now()
+    window.__rpStart = () => {
+      const T = performance.now()
+      const tick = () => {
+        const oldOp = Number(getComputedStyle(old).opacity)
+        const newOp = Number(getComputedStyle(fresh).opacity)
+        const drawn = 1 - parseFloat(getComputedStyle(path).strokeDashoffset || '0')
+        // ink along the line, tail to head: the new copy where it has drawn, the old copy elsewhere
+        const alpha = []
+        for (let i = 0; i < 20; i++) {
+          const f = (i + 0.5) / 20
+          const nw = f <= drawn ? newOp : 0
+          alpha.push(1 - (1 - oldOp) * (1 - nw))
+        }
+        const plainDrawn = 1 - parseFloat(getComputedStyle(plainPath).strokeDashoffset || '0')
+        window.__rp.push({ t: performance.now() - T, oldOp, newOp, drawn, alpha, plainOld: Number(getComputedStyle(plainOld).opacity), plainDrawn })
+        if (performance.now() - T < 2500) requestAnimationFrame(tick)
+      }
+      tick()
+    }
+  })
+  await rp.evaluate(() => window.__rpStart())
+  await rp.keyboard.press('ArrowRight')
+  await wait(2800)
+  const rpf = await rp.evaluate(() => window.__rp)
+  const during = rpf.filter((f) => f.drawn > 0.02 && f.drawn < 0.98)
+  const rpCover = rpf.filter((f) => f.t > 50).map((f) => f.alpha.filter((a) => a >= 0.25).length / f.alpha.length)
+  const minCover = Math.min(...rpCover)
+  // the old copy dims while the new one draws: some frame shows both ends of the line differently
+  const spread = Math.max(...during.map((f) => Math.max(...f.alpha) - Math.min(...f.alpha)))
+  const midOld = during.map((f) => f.oldOp)
+  const last = rpf[rpf.length - 1]
+  check('a replayed connector draws over a visibly dimmed old copy', during.length > 10 && spread > 0.4 && Math.min(...midOld) < 0.5 && Math.min(...midOld) > 0.2, `${during.length} frames draw, spread ${spread.toFixed(2)}, old opacity ${Math.min(...midOld).toFixed(2)} to ${Math.max(...midOld).toFixed(2)}`)
+  check('a replay never leaves the line uncovered', minCover > 0.9, `lowest cover ${minCover.toFixed(2)} over ${rpCover.length} frames`)
+  check('the old copy of a replay has left when the draw has ended', last.oldOp < 0.02 && last.newOp > 0.98 && last.drawn > 0.99, JSON.stringify({ oldOp: last.oldOp, newOp: last.newOp, drawn: last.drawn }))
+  // a plain colour repaint of a connector is no resend: its old copy holds at full opacity while the new colour draws over it
+  const plainDuring = rpf.filter((f) => f.plainDrawn > 0.02 && f.plainDrawn < 0.98)
+  check('a colour repaint of a connector holds its old copy at full opacity', plainDuring.length > 10 && Math.min(...plainDuring.map((f) => f.plainOld)) > 0.99 && rpf[rpf.length - 1].plainOld < 0.02, `${plainDuring.length} frames draw, old opacity ${Math.min(...plainDuring.map((f) => f.plainOld)).toFixed(2)} lowest, ${rpf[rpf.length - 1].plainOld} at the end`)
+  await rp.close()
 
   // record.cjs: a component with a demo path is driven through it; one
   // without is skipped with a note.
