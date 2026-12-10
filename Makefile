@@ -46,6 +46,7 @@ help:
 	@echo ""
 	@echo "Optional:"
 	@echo "  THEME=<name>     Theme name (default: the deck's theme: front matter, else minimal-dark)"
+	@echo "  PRINT_STEPS=1    pdf, pdf-wl: one page per step of each stepped slide"
 	@echo ""
 
 setup:
@@ -104,7 +105,7 @@ html: check-dir
 		--theme-dir "$(THEME_DIR)" \
 		--slides-dir "$(abspath $(DIR))" \
 		--output "$(MERGED_THEME)"
-	THEME_DIR="$(THEME_DIR)" npx marp --no-stdin \
+	THEME_DIR="$(THEME_DIR)" MOTION_PRINT_STEPS="$(PRINT_STEPS)" npx marp --no-stdin \
 		--config "$(CONFIG)" \
 		--theme "$(MERGED_THEME)" \
 		--theme-set "$(MERGED_THEME)" \
@@ -125,7 +126,7 @@ pdf: check-dir
 		--theme-dir "$(THEME_DIR)" \
 		--slides-dir "$(abspath $(DIR))" \
 		--output "$(MERGED_THEME)"
-	THEME_DIR="$(THEME_DIR)" npx marp --no-stdin \
+	THEME_DIR="$(THEME_DIR)" MOTION_PRINT_STEPS="$(PRINT_STEPS)" npx marp --no-stdin \
 		--config "$(CONFIG)" \
 		--theme "$(MERGED_THEME)" \
 		--theme-set "$(MERGED_THEME)" \
@@ -145,7 +146,7 @@ html-wl: check-dir
 		--theme-dir "$(THEME_DIR)" \
 		--slides-dir "$(abspath $(DIR))" \
 		--output "$(MERGED_THEME)"
-	THEME_DIR="$(THEME_DIR)" npx marp --no-stdin \
+	THEME_DIR="$(THEME_DIR)" MOTION_PRINT_STEPS="$(PRINT_STEPS)" npx marp --no-stdin \
 		--config "$(CONFIG)" \
 		--theme "$(MERGED_THEME)" \
 		--theme-set "$(MERGED_THEME)" \
@@ -167,7 +168,7 @@ pdf-wl: check-dir
 		--theme-dir "$(THEME_DIR)" \
 		--slides-dir "$(abspath $(DIR))" \
 		--output "$(MERGED_THEME)"
-	THEME_DIR="$(THEME_DIR)" npx marp --no-stdin \
+	THEME_DIR="$(THEME_DIR)" MOTION_PRINT_STEPS="$(PRINT_STEPS)" npx marp --no-stdin \
 		--config "$(CONFIG)" \
 		--theme "$(MERGED_THEME)" \
 		--theme-set "$(MERGED_THEME)" \

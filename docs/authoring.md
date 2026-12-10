@@ -89,6 +89,63 @@ Other files hold slides separated by `---`, with no leading `---` in a file. The
 - Speaker notes are an HTML comment after all slide content.
 - Hand-built SVG figures (the `diagram` skill) use only the palette in `themes/minimal/diagram-tokens.json`; pass it to the linter with `--tokens`. The same file then renders in `minimal` and `minimal-dark`, which maps each palette colour onto its dark token. For a `bai-flat` deck, read the `:root` variables in `themes/bai-flat/theme.css`. A ```mermaid block also works and is rendered by mermaid-cli; use it for quick or throwaway diagrams.
 
+## Motion
+
+Two mechanisms, both in `engine/motion.js`. When to use motion and how it should look is in `docs/motion.md`.
+
+### Steps
+
+An element with `data-at="k"` stays hidden until step k of its slide, then fades in. It can be HTML in a section file or a group inside an SVG figure, since the engine inlines `<img src="*.svg">`:
+
+```xml
+<g data-at="1"><rect class="box" .../><text ...>cache</text></g>
+<g data-at="2"><path class="flow" d="..."/></g>
+```
+
+An element with `data-until="m"` is hidden again from step m on. With `data-at="k"` as well, it shows for steps k up to m minus 1; without it, it shows from step 0. Use it for a part that a later step replaces, so the steps of one figure live in one SVG:
+
+```xml
+<g data-until="2"><path class="flow" d="..."/></g>   <!-- steps 0 and 1 -->
+<g data-at="2"><path class="flow" d="..."/></g>      <!-- from step 2 -->
+```
+
+The slide gets `data-steps="N"`, the largest k or m, and `data-step` holds the current step from 0 to N. There is no upper limit on N. In the HTML build, the next key advances the steps before it moves to the next slide, and going back into a slide lands on its last step. The slide also gets `data-motion-dir`: `fwd` after a step forward, `back` after a step back or when the slide is entered backwards past step 0.
+
+For a step that changes how something looks without revealing anything, key CSS on `data-step` in the deck's `<style>` block in `sections/00.md`. A step that only restyles needs a step count: put `data-steps="N"` on the figure's `<svg>` or on any element of the slide, and the larger of that and the largest `data-at` wins.
+
+```css
+section .f03-cache { transition: transform .8s cubic-bezier(.6,0,.2,1); transform-box: fill-box; }
+section[data-step="3"] .f03-cache { transform: translateX(120px); }
+```
+
+Give the selector one rule per step that needs the look, because CSS cannot compare numbers. Put step classes and their CSS in the deck's `<style>`, never in the figure's own `<style>`: the engine prefixes every class that a figure's `<style>` names, so a rule outside it no longer matches. `data-at`, `data-until` and `data-steps` are never renamed.
+
+The PDF shows every stepped slide at its last step, with transitions and CSS animations fixed at their end state, so no print rule per slide is needed. To print one page per step, from step 0 to N, build with `PRINT_STEPS=1`:
+
+```bash
+mise exec node@24.22.2 -- make pdf DIR=presentations/pNNN PRINT_STEPS=1
+```
+
+### Video
+
+A markdown image whose file is `.mp4`, `.webm` or `.mov` becomes a muted video that plays from the start each time its slide is entered and pauses when the slide is left:
+
+```markdown
+![Request path, animated](images/figures/f05.webm)
+```
+
+The video is registered in `images/figures/INDEX.md` like any figure. Use a transparent WebM, as `docs/motion.md` explains. Print shows a still: `f05.poster.png` (or `.jpg`) next to the video when it exists, or else the last frame, which the build extracts with ffmpeg into `images/generated/`, keeping the WebM's transparency. `make html` empties `output/media/`, copies the video and its still there (`make html-wl` does the same in `output/media-wl/`), and the deploy skill copies that folder next to `index.html`.
+
+### Checking motion
+
+`engine/test/steps` is a small test deck of stepped slides, a video and a Mermaid diagram. After a change to the engine, build it and run its check, which steps through the deck in headless Chrome and saves screenshots to `engine/test/steps/output/shots/`:
+
+```bash
+mise exec node@24.22.2 -- make html DIR=engine/test/steps
+mise exec node@24.22.2 -- node engine/test/steps/check.js
+python3 engine/motion-tools/test_merge_steps.py
+```
+
 ## Citations
 
 Mark a sourced claim with `<sup>[research:{id}]</sup>`, where `{id}` is the research doc's front matter id. Then run:

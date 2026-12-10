@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 200" width="900" height="200">
+  <style>
+    .wire { stroke: #ddd; stroke-width: 3; fill: none; }
+  </style>
+  <rect x="20" y="60" width="140" height="80" rx="10" fill="#555"/>
+  <g class="st obj" data-at="1" data-tier="0" style="--i:0">
+    <rect style="--j:0" x="240" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+    <text style="--j:1" x="310" y="110" fill="#fff" font-size="24" text-anchor="middle">one</text>
+  </g>
+  <g class="st link" data-at="2" data-tier="0" style="--i:0">
+    <path style="--j:0" class="wire draw" pathLength="1" d="M380 100 L480 100"/>
+  </g>
+  <g class="st obj" data-at="2" data-tier="1" style="--i:1">
+    <rect style="--j:1" x="480" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+  </g>
+  <g class="st obj" data-at="7" data-tier="0" style="--i:0">
+    <rect style="--j:0" x="720" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+  </g>
+</svg>

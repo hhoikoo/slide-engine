@@ -807,3 +807,49 @@ section.references ul > li {
 section.references ul > li::before {
     display: none;
 }
+
+/* --------------------------------------------------------------
+   Motion: timing tokens and rules for stepped figures
+
+   The engine (engine/motion.js) hides [data-at=k] before step k and
+   fades it with a --d delay. These rules add the house motion on top;
+   docs/motion.md says how to use them. engine/motion-tools/merge_steps.py
+   writes the g.st groups and their data-tier, .draw, --i and --j hooks.
+   The rules that need one selector per step (connector drawing, and
+   hiding stagger peers before their step) are written by the engine for
+   as many steps as the deck has, so there is no step limit.
+   -------------------------------------------------------------- */
+:root {
+  --m-fade: .45s;                          /* appear, disappear, crossfade */
+  --m-draw: .7s;                           /* a connector drawing itself */
+  --m-move: 1s;                            /* something travelling or splitting */
+  --m-emph: .4s;                           /* colour or weight change on an element already there */
+  --m-stagger: 45ms;                       /* between peers (cells of a row, items of a queue) */
+  --m-after-link: .45s;                    /* an object waits for the link that points at it */
+  --ease-fade: ease;
+  --ease-draw: cubic-bezier(.4, 0, .2, 1);
+  --ease-move: cubic-bezier(.6, 0, .2, 1); /* slow start, decisive landing */
+}
+
+/* Order inside a step (merge_steps.py sets data-tier) */
+section [data-tier="1"] { --d: var(--m-after-link); }
+section [data-tier="2"] { --d: calc(var(--m-after-link) * 2); }
+
+/* Going back a step: what leaves fades at once, with no tier delay */
+section[data-motion-dir="back"] [data-tier] { --d: 0s; }
+
+/* A state that a later step replaces (data-until) leaves faster than the
+   new one arrives */
+section[data-steps] [data-until] { transition-duration: calc(var(--m-fade) * .6); }
+
+/* Peers inside a step arrive in reading order: opt in per slide with
+   .stagger. Only the merged groups (g.st) are affected: the group stays
+   visible and each element in it fades on its own, --j apart; the engine
+   hides the elements before their step and sets --m-st-delay to 0s there,
+   so they leave at once. Any other data-at element on the slide steps as
+   usual. */
+section.stagger[data-steps] g.st[data-at]:not([data-until]) { opacity: 1; }
+section.stagger[data-steps] g.st[data-at] > * {
+  transition: opacity var(--m-fade) var(--ease-fade)
+    var(--m-st-delay, calc(var(--d, 0s) + var(--j, 0) * var(--m-stagger)));
+}

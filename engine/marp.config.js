@@ -5,6 +5,7 @@ const path = require("path");
 const crypto = require("crypto");
 const cjkFriendlyMod = require("markdown-it-cjk-friendly");
 const cjkFriendly = cjkFriendlyMod.default || cjkFriendlyMod;
+const { applyMotion } = require("./motion");
 
 // Marp CLI engine extension
 //
@@ -28,7 +29,9 @@ const cjkFriendly = cjkFriendlyMod.default || cjkFriendlyMod;
 //    with viewBox/width/height normalization, style scoping, and ID scoping.
 //    Processed at engine level so it applies to both PDF/HTML builds.
 //
-// 5. Theme asset inlining (HTML post-processing):
+// 5. Motion (engine/motion.js): data-at steps and video embedding.
+//
+// 6. Theme asset inlining (HTML post-processing):
 //    CSS url() referenced theme images are injected by Marp CLI after engine render,
 //    so scripts/marp-postprocess.js post-processes the final HTML file.
 //    Automatically called after build in the Makefile html target.
@@ -351,9 +354,10 @@ function scopeSvgStyles(svgContent) {
       new RegExp(`\\.${escaped}(?=[^\\w-])`, "g"),
       `.${prefix}${cls}`,
     );
+    // Whole class tokens only: \b would also match "box" inside "f00-box".
     svgContent = svgContent.replace(
-      new RegExp(`(class="[^"]*?)\\b${escaped}\\b([^"]*?")`, "g"),
-      `$1${prefix}${cls}$2`,
+      new RegExp(`(class="(?:[^"]*\\s)?)${escaped}(?=[\\s"])`, "g"),
+      `$1${prefix}${cls}`,
     );
   }
 
@@ -394,6 +398,14 @@ function scopeSvgIds(svgContent) {
     svgContent = svgContent.replace(
       new RegExp(`url\\(#${escaped}\\)`, "g"),
       `url(#${prefix}${id})`,
+    );
+    // #id selectors in the figure's own <style> (Mermaid styles via #my-svg)
+    svgContent = svgContent.replace(
+      /(<style[^>]*>)([\s\S]*?)(<\/style>)/gi,
+      (_m, open, css, close) =>
+        open +
+        css.replace(new RegExp(`#${escaped}(?![\\w-])`, "g"), `#${prefix}${id}`) +
+        close,
     );
   }
 
@@ -476,6 +488,9 @@ module.exports = {
       result.html = resolveImagePaths(result.html, srcDir);
       result.html = inlineSvgImages(result.html);
       result.html = injectProgressBars(result.html);
+      applyMotion(result, {
+        printSteps: process.env.MOTION_PRINT_STEPS === "1" && process.argv.includes("--pdf"),
+      });
       result.html = injectAutoScaleScript(result.html);
       return result;
     };
