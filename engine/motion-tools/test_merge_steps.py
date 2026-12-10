@@ -187,6 +187,21 @@ def main():
     root, out, err = merge([keyed("A"), keyed("B")])
     check("a data-key pairs objects whose text differs", "move?" not in err, err)
 
+    # a deck delay (data-d) on the part that repaints: it is --d-extra on that part, and the held copy leaves after it
+    late = '<rect data-d="2" x="20" y="20" width="120" height="60" fill="#0b62b0"/>'
+    root, out, err = merge([[rect(20, 20, "#555555")], [late]])
+    gs = groups(root)
+    old = [g for g in gs if g.get("data-hold")][0]
+    new = [g for g in gs if g.get("data-at") == "1"][0]
+    check("a part with data-d carries --d-extra", "--d-extra:2s" in new.get("style"), new.get("style"))
+    check("the held copy waits for that delay too", "--to-extra:2s" in old.get("style"), old.get("style"))
+
+    # a text placed with transform="translate()" has a place: moving it is a move, not a silent crossfade
+    t1 = '<text transform="translate(60 100)" font-size="20" text-anchor="middle" fill="#fff">35</text>'
+    t2 = '<text transform="translate(260 100)" font-size="20" text-anchor="middle" fill="#fff">35</text>'
+    root, out, err = merge([[rect(20, 20), t1], [rect(20, 20), t2]])
+    check("a move by transform is a move", "move?" in err and "translate(-200px, 0px)" in out, err + out)
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))

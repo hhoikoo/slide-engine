@@ -195,17 +195,17 @@ async function state(page) {
   check('the second link draws after the first part is in', c.links[1].delay >= c.links[0].delay + c.links[0].dur - 0.001, JSON.stringify(c.links))
   check('the old caption leaves at once and fast', c.oldCap.delay === 0 && c.oldCap.dur < 0.3, JSON.stringify(c.oldCap))
   check('the new caption waits until the old one has left', c.newCap.delay >= c.oldCap.dur && c.newCap.op === 0, JSON.stringify({ o: c.oldCap, n: c.newCap }))
-  check('a repainted box holds the old paint while the new fades in', c.oldBox.op === 1 && c.newBox && c.newBox.op < 1 && c.newBox.tier === '5' && Math.abs(c.newBox.delay - 5 * 0.7) < 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
+  check('a repainted box holds the old paint while the new fades in', c.oldBox.op === 1 && c.newBox && c.newBox.op < 1 && c.newBox.tier === '5' && Math.abs(c.newBox.delay - (5 * 0.7 + 2)) < 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
   check('the repainted old box leaves after the new one has faded in', c.oldBox.delay >= c.newBox.delay + 0.45 - 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
   check('the lowest tier of the chain is 0', c.links[0].delay === 0, JSON.stringify(c.links))
   check('an HTML caption has a default delay', Math.abs(c.htmlCap - 0.27) < 0.01, String(c.htmlCap))
   await page.screenshot({ path: path.join(shots, 'chain-mid.png') })
-  await wait(5200)
+  await wait(8200)
   c = await chain()
   check('chain settled: old gone, new shown', c.oldCap.op === 0 && c.oldBox.op === 0 && c.newCap.op === 1 && c.newBox.op === 1 && c.objs.every((o) => o.op === 1), JSON.stringify(c))
   await page.screenshot({ path: path.join(shots, 'chain-end.png') })
 
-  // A repainted box that a link points at must not blink: from the first
+  // A repainted box that a link points at, and whose deck gives it a late delay (data-d), must not blink: from the first
   // frame to the last, the old and the new copy together cover the spot.
   await page.keyboard.press('ArrowLeft')
   await wait(1500)
@@ -218,12 +218,12 @@ async function state(page) {
     const t0 = performance.now()
     const tick = () => {
       window.__blink.push([performance.now() - t0, op(o), op(n)])
-      if (performance.now() - t0 < 6500) requestAnimationFrame(tick)
+      if (performance.now() - t0 < 9000) requestAnimationFrame(tick)
     }
     tick()
   })
   await page.keyboard.press('ArrowRight')
-  await wait(6800)
+  await wait(9300)
   const blink = await page.evaluate(() => window.__blink)
   const cover = blink.map(([t, o, n]) => 1 - (1 - o) * (1 - n))
   const low = Math.min(...cover)
@@ -368,7 +368,8 @@ async function state(page) {
   const took = (Date.now() - t0) / 1000
   const entered = Number((recOut.match(/entered at ([\d.]+) s/) || [])[1])
   check('record.cjs writes the slide and logs its entry time', fs.existsSync(path.join(rec, 's09.webm')) && entered >= 0.9 && entered < 1.8, recOut.trim())
-  check('record.cjs does not wait 2.6 s before recording', took < 12, `${took.toFixed(1)} s`)
+  const heldAll = (recOut.match(/steps held ([\d. ]+) s/) || [, ''])[1].trim().split(/\s+/).reduce((a, b) => a + (Number(b) || 0), 0)
+  check('record.cjs does not wait 2.6 s before recording', took - heldAll < 6, `${took.toFixed(1)} s, of which ${heldAll.toFixed(1)} s held`)
   // The chain slide's last part starts 3.5 s into its step; HOLD is 0.3 s, so
   // only the wait for running animations can hold the step that long.
   const held = Number((recOut.match(/steps held ([\d.]+)/) || [])[1])

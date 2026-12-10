@@ -10,7 +10,7 @@ const PAGE = `<svg data-marpit-svg><foreignObject><section id="s">
 .go .a{opacity:1}
 .go .b{opacity:1;transition-delay:1.5s}
 .pulse{animation:p 1s infinite}@keyframes p{to{opacity:.5}}</style>
-<i class="a">a</i><i class="b">b</i><i class="pulse">c</i></section></foreignObject></svg>
+<i class="a">a</i><i class="b">b</i><i class="pulse">c</i><i id="paused" style="animation:p 1s 10 paused">d</i></section></foreignObject></svg>
 <svg data-marpit-svg><foreignObject><section id="other"><i id="x" style="transition:opacity 5s">x</i></section></foreignObject></svg>`;
 
 (async () => {

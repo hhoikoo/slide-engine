@@ -5,7 +5,7 @@
 // is still running instead: every finite CSS transition or animation whose
 // target is inside the slide counts, delay included, and the wait ends MARGIN
 // ms after the last one has finished, or at CAP ms, whichever comes first.
-// Infinite animations are ignored, since they never finish.
+// Infinite and paused animations are ignored: they never finish on their own.
 //
 // usage: const { waitSettled } = require("./settle.cjs");
 //        const ms = await waitSettled(page, sectionIndex, { margin: 300, cap: 8000 });
@@ -19,7 +19,7 @@ async function waitSettled(page, index, { margin = 300, cap = 8000 } = {}) {
       let max = 0;
       for (const a of document.getAnimations()) {
         const t = a.effect && a.effect.target;
-        if (!t || !sec || !sec.contains(t) || a.playState === "finished" || a.playState === "idle") continue;
+        if (!t || !sec || !sec.contains(t) || a.playState !== "running") continue;
         const end = a.effect.getComputedTiming().endTime;
         if (!Number.isFinite(end)) continue;
         max = Math.max(max, end - (a.currentTime || 0));

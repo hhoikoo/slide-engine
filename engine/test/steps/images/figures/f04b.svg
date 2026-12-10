@@ -8,6 +8,6 @@
 <rect x="460" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
 <text x="530" y="110" fill="#fff" font-size="24" text-anchor="middle">C</text>
 <path d="M600 100 L700 100" fill="none" stroke="#ddd" stroke-width="3"/>
-<rect x="700" y="60" width="140" height="80" rx="10" fill="#c97b2a"/>
+<rect data-d="2" x="700" y="60" width="140" height="80" rx="10" fill="#c97b2a"/>
 <text class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Chain</text>
 </svg>

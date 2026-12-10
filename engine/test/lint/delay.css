@@ -5,3 +5,5 @@ section.f22[data-step="2"] .card[data-tier] { --d: 0s; }
 section[data-motion-dir="back"] g.st[data-d] { --d: 0s; }
 section[data-steps] g.st[data-d="0.3"] { --d-extra: 0.3s; }
 section .plain { transition-delay: 1s; }
+section [data-tier] { --d: calc(var(--m-after-link) * var(--t, 0)); }
+section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit)); }

@@ -21,6 +21,9 @@ element with the step it appears in:
                    reads as a colour transition, not a dip
   style="--to:n"   on a held element: the tier of the element that repaints
                    it, so it leaves after that one has arrived
+  style="--d-extra:Ns"  on a part whose line has data-d="N": the deck's own delay,
+                   added to its tier delay; a held element gets --to-extra with
+                   the delay of the part that repaints it
   data-move="n"    the group holds a text that leaves one place and arrives
                    at another: a move, which only CSS keyframes can show
 
@@ -271,6 +274,18 @@ def shape_key(ln):
     return s
 
 
+def shift(ln):
+    """The translate of a transform attribute, so a part placed with transform has a place."""
+    m = re.search(rf'\stransform="[^"]*?translate\(\s*({NUM})(?:[ ,]+({NUM}))?\s*\)', ln)
+    return (float(m.group(1)), float(m.group(2) or 0.0)) if m else (0.0, 0.0)
+
+
+def dval(row):
+    """The deck's own delay of a part (its data-d, in seconds), or None."""
+    v = num(row.line, "data-d") if row is not None else None
+    return v
+
+
 def text_of(ln):
     if not ln.strip().startswith("<text"):
         return None
@@ -408,7 +423,13 @@ def main(out, files):
                 continue
             ob = next((bbox(r.line) for r in olds_o if r.line.strip().startswith("<rect")), None)
             nb = next((bbox(r.line) for r in news_o if r.line.strip().startswith("<rect")), None)
-            if not ob or not nb or (abs(ob[0] - nb[0]) < 2 and abs(ob[1] - nb[1]) < 2):
+            if not ob or not nb:
+                continue
+            ro = next(r for r in olds_o if r.line.strip().startswith("<rect"))
+            rn = next(r for r in news_o if r.line.strip().startswith("<rect"))
+            ob = (ob[0] + shift(ro.line)[0], ob[1] + shift(ro.line)[1]) + ob[2:]
+            nb = (nb[0] + shift(rn.line)[0], nb[1] + shift(rn.line)[1]) + nb[2:]
+            if abs(ob[0] - nb[0]) < 2 and abs(ob[1] - nb[1]) < 2:
                 continue
             moved += 1
             for r in olds_o + news_o:
@@ -447,7 +468,9 @@ def main(out, files):
             for new in arriving:
                 if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and new.move is None:
                     # the anchor point travels, not the estimated box: a font-size change moves the box edge only
-                    dx, dy = (num(old.line, "x") or 0.0) - (num(new.line, "x") or 0.0), (num(old.line, "y") or 0.0) - (num(new.line, "y") or 0.0)
+                    (ox, oy), (nx, ny) = shift(old.line), shift(new.line)
+                    dx = (num(old.line, "x") or 0.0) + ox - (num(new.line, "x") or 0.0) - nx
+                    dy = (num(old.line, "y") or 0.0) + oy - (num(new.line, "y") or 0.0) - ny
                     if abs(dx) < 2 and abs(dy) < 2:
                         continue  # same text at the same place: nothing travels
                     moved += 1
@@ -475,7 +498,7 @@ def main(out, files):
             i += 1
             continue
         j = i
-        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair and rows[j].obj == r0.obj and rows[j].move == r0.move:
+        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair and rows[j].obj == r0.obj and rows[j].move == r0.move and dval(rows[j]) == dval(r0):
             j += 1
         run = []
         for r in rows[i:j]:
@@ -556,6 +579,12 @@ def main(out, files):
         # CSS turns --t into a delay (tier times --m-after-link), so a deck
         # can override it per step without !important.
         to = f";--to:{exit_tier[id(g)]}" if id(g) in exit_tier else ""
+        # the deck's delay (data-d) of a part is --d-extra, added to its tier delay; a held
+        # copy leaves after the part that repaints it has arrived, deck delay included
+        if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
+            to += f";--to-extra:{dval(r0.pair):g}s"
+        elif not r0.hold and dval(r0) is not None:
+            to += f";--d-extra:{dval(r0):g}s"
         out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}{to}">')
         for r in run:
             l = r.line
