@@ -109,7 +109,7 @@ An element with `data-until="m"` is hidden again from step m on. With `data-at="
 <g data-at="2"><path class="flow" d="..."/></g>      <!-- from step 2 -->
 ```
 
-The slide gets `data-steps="N"`, the largest k or m, and `data-step` holds the current step from 0 to N. In the HTML build, the next key advances the steps before it moves to the next slide, and going back into a slide lands on its last step.
+The slide gets `data-steps="N"`, the largest k or m, and `data-step` holds the current step from 0 to N. There is no upper limit on N. In the HTML build, the next key advances the steps before it moves to the next slide, and going back into a slide lands on its last step. The slide also gets `data-motion-dir`: `fwd` after a step forward, `back` after a step back or when the slide is entered backwards past step 0.
 
 For a step that changes how something looks without revealing anything, key CSS on `data-step` in the deck's `<style>` block in `sections/00.md`. A step that only restyles needs a step count: put `data-steps="N"` on the figure's `<svg>` or on any element of the slide, and the larger of that and the largest `data-at` wins.
 
@@ -131,10 +131,10 @@ mise exec node@24.22.2 -- make pdf DIR=presentations/pNNN PRINT_STEPS=1
 A markdown image whose file is `.mp4`, `.webm` or `.mov` becomes a muted video that plays from the start each time its slide is entered and pauses when the slide is left:
 
 ```markdown
-![Request path, animated](images/figures/f05.mp4)
+![Request path, animated](images/figures/f05.webm)
 ```
 
-The video is registered in `images/figures/INDEX.md` like any figure. Print shows a still: `f05.poster.png` (or `.jpg`) next to the video when it exists, or else the last frame, which the build extracts with ffmpeg into `images/generated/`. `make html` copies the video and its still to `output/media/`, and the deploy skill copies that folder next to `index.html`.
+The video is registered in `images/figures/INDEX.md` like any figure. Use a transparent WebM, as `docs/motion.md` explains. Print shows a still: `f05.poster.png` (or `.jpg`) next to the video when it exists, or else the last frame, which the build extracts with ffmpeg into `images/generated/`, keeping the WebM's transparency. `make html` empties `output/media/`, copies the video and its still there, and the deploy skill copies that folder next to `index.html`.
 
 ### Checking motion
 
@@ -143,6 +143,7 @@ The video is registered in `images/figures/INDEX.md` like any figure. Print show
 ```bash
 mise exec node@24.22.2 -- make html DIR=engine/test/steps
 mise exec node@24.22.2 -- node engine/test/steps/check.js
+python3 engine/motion-tools/test_merge_steps.py
 ```
 
 ## Citations
