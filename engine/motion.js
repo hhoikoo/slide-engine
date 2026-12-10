@@ -95,8 +95,11 @@ function expandStepsForPrint(html) {
  *   when a same-shape part repaints it (data-hold), stays until the new
  *   one has faded in on top: it leaves after the delay of the new part
  *   (--to, its tier, and --to-extra, its deck delay) plus a fade, or
- *   plus the draw (--to-dur) when the new part is a connector that draws again. How fast it leaves is the theme's
- *   rule for [data-until]; a rule written here would lose to it;
+ *   plus the draw (--to-dur) when the new part is a connector that draws again.
+ *   A replayed connector is the same colour as its old copy, so the old copy
+ *   fades to --m-ghost opacity (.3) as the new draw starts and leaves when the
+ *   draw ends (m-ghost, m-gone), and the redraw shows. Other held parts leave
+ *   by the theme's rule for [data-until]; a rule written here would lose to it;
  * - a part with data-tier but no --t (a figure merged by an older
  *   merge_steps.py) takes its tier from data-tier;
  * - on a .stagger slide, the elements of a g.st group are hidden before
@@ -111,6 +114,8 @@ function stepCss(max) {
   const hidden = [];
   const leave = [];
   const hold = [];
+  const redraw = [];
+  const redrawBack = [];
   const tiers = [];
   const stagger = [];
   const draw = [];
@@ -124,6 +129,9 @@ function stepCss(max) {
       leave.push(`section[data-step="${s}"] [data-until="${k}"]`);
       hold.push(`section[data-step="${s}"] [data-until="${k}"][data-hold]`);
     }
+    // only on the step that replays: a later step must not start it again
+    redraw.push(`section[data-step="${k}"] [data-until="${k}"][data-hold][style*="--to-dur"]`);
+    redrawBack.push(`section[data-step="${k}"][data-motion-dir="back"] [data-until="${k}"][data-hold][style*="--to-dur"]`);
     draw.push(`section[data-step="${k}"] [data-at="${k}"] .draw`);
   }
   for (let t = 1; t <= 12; t++) tiers.push(`section[data-steps] [data-tier="${t}"] { --t: ${t}; }`);
@@ -133,6 +141,14 @@ section[data-steps] [data-at], section[data-steps] [data-until] { transition: op
 ${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
 ${leave.join(",\n")} { transition-delay: 0s; }
 ${hold.join(",\n")} { transition-delay: calc(var(--m-after-link, .7s) * var(--to, 0) + var(--to-dur, var(--m-fade, .45s)) + var(--to-extra, 0s)); }
+${redraw.join(",\n")} {
+  animation:
+    m-ghost var(--m-fade, .45s) ease calc(var(--m-after-link, .7s) * var(--to, 0) + var(--to-extra, 0s)) forwards,
+    m-gone var(--m-exit, .27s) ease calc(var(--m-after-link, .7s) * var(--to, 0) + var(--to-dur) + var(--to-extra, 0s)) forwards;
+}
+${redrawBack.join(",\n")} { animation: none; }
+@keyframes m-ghost { from { opacity: 1; } to { opacity: var(--m-ghost, .3); } }
+@keyframes m-gone { from { opacity: var(--m-ghost, .3); } to { opacity: 0; } }
 ${stagger.join(",\n")} { opacity: 0; --m-st-delay: 0s; }
 ${draw.join(",\n")} {
   stroke-dasharray: 1;
@@ -264,11 +280,12 @@ const RUNTIME = `<script>
       if (n !== prev) dir = n < prev && s._motionActive ? 'back' : 'fwd';
       if (active && !s._motionActive && n > 0) dir = 'back';
       if (!dir) dir = 'fwd';
-      // The first step this script sets, and the step a slide has when it is
-      // entered, apply without fading: until then the slide shows the final
-      // step of the build, or the step it left, and a fade from there would
-      // show the wrong parts for a moment.
-      var snap = !s._motionInit || (active && !s._motionActive);
+      // The first step this script sets, the step a slide has when it is
+      // entered, and any step set while the slide is off screen apply without
+      // fading: until then the slide shows the final step of the build, or the
+      // step it left, and a fade from there would show the wrong parts for a
+      // moment, or run off screen and show at entry.
+      var snap = !s._motionInit || !active || !s._motionActive;
       s._motionInit = true;
       s._motionActive = active;
       if (dir && s.getAttribute('data-motion-dir') !== dir) s.setAttribute('data-motion-dir', dir);

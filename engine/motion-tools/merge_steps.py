@@ -243,13 +243,6 @@ def bbox(ln):
     return None
 
 
-def union(boxes):
-    boxes = [b for b in boxes if b]
-    if not boxes:
-        return None
-    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-
-
 def inside(pt, box, pad):
     return box is not None and pt is not None and box[0] - pad <= pt[0] <= box[2] + pad and box[1] - pad <= pt[1] <= box[3] + pad
 
@@ -560,13 +553,15 @@ def main(out, files):
     for at in range(n):
         mine = [g for g in groups if g[0] != "static" and g[1][0].at == at]
         has_link = any(g[0] == "link" for g in mine)
-        box = {id(g): union([bbox(r.line) for r in g[1]]) for g in mine if g[0] == "obj"}
+        # the boxes of a group's elements, not their hull: a group of spread
+        # elements (values and a far caption) has a hull that holds parts it is not
+        box = {id(g): [b for b in (bbox(r.line) for r in g[1]) if b] for g in mine if g[0] == "obj"}
         edge = {id(g): ends(g[1][0].line) for g in mine if g[0] == "link"}
         into, outof = [], []  # (link, obj): link ends in obj; (obj, link): link starts in obj
         for lg in [g for g in mine if g[0] == "link"]:
             a, b = edge[id(lg)]
             for og in [g for g in mine if g[0] == "obj"]:
-                ina, inb = inside(a, box[id(og)], 4), inside(b, box[id(og)], 6)
+                ina, inb = any(inside(a, bx, 4) for bx in box[id(og)]), any(inside(b, bx, 6) for bx in box[id(og)])
                 if ina and inb:
                     continue
                 if inb:

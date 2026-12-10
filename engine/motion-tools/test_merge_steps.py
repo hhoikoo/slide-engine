@@ -282,6 +282,23 @@ def main():
     check("the old copy carries the exit tier of the new one", "--to:1" in old.get("style"), old.get("style"))
     check("a held copy without a link has exit tier 0", "--to:0" in group_with(merge([[rect(20, 20, "#555555")], [rect(20, 20, "#0b62b0")]])[0], "rect", fill="#555555").get("style"))
 
+    # values and a far caption fall into one group; the hull of that group is not the group.
+    # A link that starts in the gap between them, at a shown part, is not a link that
+    # leaves the group: both links are tier 0 and both values wait for them (tier 1).
+    circ = lambda cx, cy: f'<circle cx="{cx}" cy="{cy}" r="32" fill="#fff" stroke="#141110"/>'
+    val = lambda x, y, t: f'<text x="{x}" y="{y}" font-size="18" text-anchor="middle" fill="#141110">{t}</text>'
+    cap = '<text x="20" y="32" font-size="18" text-anchor="start" fill="#66615e">forward pass: values</text>'
+    base = [circ(110, 215), circ(370, 90), circ(370, 340)]
+    root, _, _ = merge([base, base + [arrow(138.8, 201.1, 338.5, 105.2), arrow(138.8, 228.9, 338.5, 324.8), val(370, 46, "0.5"), val(370, 296, "0.3"), cap]])
+    up = group_with(root, "path", d="M138.8 201.1 L338.5 105.2").get("data-tier")
+    down = group_with(root, "path", d="M138.8 228.9 L338.5 324.8").get("data-tier")
+    vals = group_with(root, "text", y="46").get("data-tier")
+    check("a link that starts in the hull of a spread group is still tier 0", (up, down) == ("0", "0"), f"links {up}, {down}")
+    check("the values wait for the links, not behind them", vals == "1", f"values {vals}")
+    # a link that does start at a part of the group (a box with its label) still waits for it
+    root, _, _ = merge([[], [rect(20, 20), label(80, 55, "a"), arrow(140, 50, 200, 50)]])
+    check("a link that leaves a new box still waits for it", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 
