@@ -825,22 +825,30 @@ section.references ul > li::before {
   --m-move: 1s;                            /* something travelling or splitting */
   --m-emph: .4s;                           /* colour or weight change on an element already there */
   --m-stagger: 45ms;                       /* between peers (cells of a row, items of a queue) */
-  --m-after-link: .45s;                    /* an object waits for the link that points at it */
+  --m-after-link: var(--m-draw);           /* a part waits for the link that points at it: as long as the link takes to draw */
+  --m-exit: calc(var(--m-fade) * .6);      /* what a replaced part takes to leave */
   --ease-fade: ease;
   --ease-draw: cubic-bezier(.4, 0, .2, 1);
   --ease-move: cubic-bezier(.6, 0, .2, 1); /* slow start, decisive landing */
 }
 
-/* Order inside a step (merge_steps.py sets data-tier) */
-section [data-tier="1"] { --d: var(--m-after-link); }
-section [data-tier="2"] { --d: calc(var(--m-after-link) * 2); }
+/* Order inside a step. merge_steps.py sets --t to the depth of a part in the
+   step's connector graph: a link from a shown part is 0, the part it points at
+   is 1, a link that leaves that part is 2, and so on. Each tier waits one
+   link-draw for the one before, so a box never shows before its arrowhead
+   lands. A caption comes after the caption it replaces has left. */
+section :where([data-at]:has(> .cap), .cap[data-at]) { --d: var(--m-exit); }
+section [data-tier] { --d: calc(var(--m-after-link) * var(--t, 0)); }
+/* A replacement arrives once the part it replaces has left */
+section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit)); }
 
 /* Going back a step: what leaves fades at once, with no tier delay */
 section[data-motion-dir="back"] [data-tier] { --d: 0s; }
 
 /* A state that a later step replaces (data-until) leaves faster than the
-   new one arrives */
-section[data-steps] [data-until] { transition-duration: calc(var(--m-fade) * .6); }
+   new one arrives, whatever it is: a connector, a caption, a box. The engine
+   makes it leave without its arrival delay. */
+section[data-steps] [data-until] { transition-duration: var(--m-exit); }
 
 /* Peers inside a step arrive in reading order: opt in per slide with
    .stagger. Only the merged groups (g.st) are affected: the group stays

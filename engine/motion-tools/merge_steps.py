@@ -3,18 +3,39 @@
 
 Each step file of the diagram skill is the whole figure at that step, one
 element per line. This script keeps the last step's file and marks every
-element with the step it first appears in:
+element with the step it appears in:
 
   data-at="k"      hidden until step k (step 0 is the first file)
   data-until="k"   shown from data-at until step k, then hidden (elements
-                   a later step dropped or redrew)
+                   a later step dropped or redrew). An element that leaves
+                   and comes back is emitted once per stay.
   style="--i:n"    order inside its step, left to right then top to bottom,
                    so CSS can stagger in reading order
+  style="--t:n"    tier: how many connector or object arrivals come before
+                   it in the same step (graph depth, see below)
+  data-tier="n"    the same number, for selectors and tests
+  data-wait="1"    a replacement: it appears only after the element it
+                   replaces has faded out (--m-exit later)
+  data-hold="1"    an element that a same-shape element repaints: it stays
+                   until the new one has faded in on top, so the change
+                   reads as a colour transition, not a dip
+  data-move="n"    the group holds a text that leaves one place and arrives
+                   at another: a move, which only CSS keyframes can show
 
 Consecutive new lines of one step are wrapped in one <g class="st"> so a
 box and its label arrive together. Connectors (stroked, unfilled paths and
 lines without a dash pattern) get "draw" added to their class and
 pathLength="1" so CSS can draw them in the direction they point.
+
+Tiers follow the graph of one step. A connector that starts in a part
+added in this step waits for that part; a part that a connector ends in
+waits for the connector. The tier of each is one more than the tier of
+the one it waits for, so a chain of any length arrives in order. A part
+with no connector to it waits for the step's connectors, as one tier.
+
+A move cannot come from a diff, so the script warns on stderr when a text
+leaves one place and the same text arrives at another, and prints a CSS
+stub with the keyframes for the move.
 
 Usage: merge_steps.py OUT.svg a.svg b.svg [c.svg ...]
 """
@@ -22,6 +43,9 @@ import re
 import sys
 
 ELEM = re.compile(r"^\s*<(rect|text|path|line|circle|ellipse|polygon|polyline|g|image|use)\b")
+PAINT_ATTRS = ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity",
+               "stroke-dasharray", "class", "style", "filter")
+NUM = r"-?\d*\.?\d+(?:[eE][-+]?\d+)?"
 
 
 def lines_of(path):
@@ -51,14 +75,21 @@ def key(ln):
     return re.sub(r"\s+", " ", ln.strip())
 
 
+def attr(ln, name):
+    m = re.search(rf'\s{name}="([^"]*)"', ln)
+    return m.group(1) if m else None
+
+
+def num(ln, name):
+    m = re.search(rf'\s{name}="({NUM})"', ln)
+    return float(m.group(1)) if m else None
+
+
 def pos(ln):
-    def num(a):
-        m = re.search(rf'\b{a}="(-?[\d.]+)"', ln)
-        return float(m.group(1)) if m else None
-    x = num("x") if num("x") is not None else num("x1") if num("x1") is not None else num("cx")
-    y = num("y") if num("y") is not None else num("y1") if num("y1") is not None else num("cy")
+    x = num(ln, "x") if num(ln, "x") is not None else num(ln, "x1") if num(ln, "x1") is not None else num(ln, "cx")
+    y = num(ln, "y") if num(ln, "y") is not None else num(ln, "y1") if num(ln, "y1") is not None else num(ln, "cy")
     if x is None:
-        m = re.search(r'\b(?:d|points)="M?\s*(-?[\d.]+)[ ,](-?[\d.]+)', ln)
+        m = re.search(rf'\b(?:d|points)="M?\s*({NUM})[ ,]({NUM})', ln)
         if m:
             x, y = float(m.group(1)), float(m.group(2))
     return (y or 0) // 40, x or 0  # rows of 40 units, then x
@@ -93,67 +124,272 @@ def add_class(ln, cls):
     return add_attrs(ln, f' class="{cls}"')
 
 
+# ------------------------------------------------------------------ geometry
+
+ARITY = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7, "Z": 0}
+
+
+def path_points(d):
+    """Absolute points of a path: (all points, start, end). Control points count as points."""
+    toks = re.findall(rf"[MmLlHhVvCcSsQqTtAaZz]|{NUM}", d)
+    pts, cx, cy, sx, sy, i, cmd = [], 0.0, 0.0, None, None, 0, None
+    while i < len(toks):
+        if re.match(r"[A-Za-z]", toks[i]):
+            cmd = toks[i]
+            i += 1
+            if cmd in "Zz":
+                cx, cy = sx if sx is not None else cx, sy if sy is not None else cy
+                continue
+        if cmd is None:
+            break
+        up, rel = cmd.upper(), cmd.islower()
+        n = ARITY[up]
+        args = [float(t) for t in toks[i:i + n]]
+        if len(args) < n:
+            break
+        i += n
+        ox, oy = (cx, cy) if rel else (0.0, 0.0)
+        if up == "H":
+            cx = args[0] + (cx if rel else 0.0)
+            pts.append((cx, cy))
+        elif up == "V":
+            cy = args[0] + (cy if rel else 0.0)
+            pts.append((cx, cy))
+        elif up == "A":
+            cx, cy = args[5] + ox, args[6] + oy
+            pts.append((cx, cy))
+        else:
+            for j in range(0, n - 2, 2):
+                pts.append((args[j] + ox, args[j + 1] + oy))
+            cx, cy = args[n - 2] + ox, args[n - 1] + oy
+            pts.append((cx, cy))
+        if sx is None:
+            sx, sy = cx, cy
+        if up == "M":
+            sx, sy = cx, cy
+            cmd = "l" if rel else "L"  # extra pairs after M are lineto
+    if not pts:
+        return [], None, None
+    return pts, pts[0], pts[-1]
+
+
+def bbox(ln):
+    """(x0, y0, x1, y1) of a drawn element, or None when it has no extent."""
+    s = ln.strip()
+    tag = re.match(r"<(\w+)", s)
+    tag = tag.group(1) if tag else ""
+    if tag in ("rect", "image"):
+        x, y, w, h = (num(s, a) or 0.0 for a in ("x", "y", "width", "height"))
+        return (x, y, x + w, y + h) if w and h else None
+    if tag == "circle":
+        cx, cy, r = (num(s, a) or 0.0 for a in ("cx", "cy", "r"))
+        return (cx - r, cy - r, cx + r, cy + r) if r else None
+    if tag == "ellipse":
+        cx, cy, rx, ry = (num(s, a) or 0.0 for a in ("cx", "cy", "rx", "ry"))
+        return (cx - rx, cy - ry, cx + rx, cy + ry) if rx and ry else None
+    if tag == "line":
+        xs = [num(s, "x1") or 0.0, num(s, "x2") or 0.0]
+        ys = [num(s, "y1") or 0.0, num(s, "y2") or 0.0]
+        return (min(xs), min(ys), max(xs), max(ys))
+    if tag in ("polygon", "polyline"):
+        v = [float(t) for t in re.findall(NUM, attr(s, "points") or "")]
+        if len(v) < 4:
+            return None
+        xs, ys = v[0::2], v[1::2]
+        return (min(xs), min(ys), max(xs), max(ys))
+    if tag == "path":
+        pts, _, _ = path_points(attr(s, "d") or "")
+        if not pts:
+            return None
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return (min(xs), min(ys), max(xs), max(ys))
+    if tag == "text":
+        x, y = num(s, "x") or 0.0, num(s, "y") or 0.0
+        fs = num(s, "font-size") or 16.0
+        text = re.sub(r"<[^>]*>", "", s)
+        w = max(1, len(text.strip())) * fs * 0.55
+        anchor = attr(s, "text-anchor") or "start"
+        x0 = x - w / 2 if anchor == "middle" else x - w if anchor == "end" else x
+        return (x0, y - fs * 0.9, x0 + w, y + fs * 0.25)
+    return None
+
+
+def union(boxes):
+    boxes = [b for b in boxes if b]
+    if not boxes:
+        return None
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def inside(pt, box, pad):
+    return box is not None and pt is not None and box[0] - pad <= pt[0] <= box[2] + pad and box[1] - pad <= pt[1] <= box[3] + pad
+
+
+def overlap_ratio(a, b):
+    """Intersection area over the smaller area; 0 when either has no area."""
+    if not a or not b:
+        return 0.0
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    small = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return (w * h) / small if small > 0 else 0.0
+
+
+def ends(ln):
+    """Start and end point of a link."""
+    s = ln.strip()
+    if s.startswith("<line"):
+        a = (num(s, "x1") or 0.0, num(s, "y1") or 0.0)
+        b = (num(s, "x2") or 0.0, num(s, "y2") or 0.0)
+        return a, b
+    if s.startswith("<polyline"):
+        v = [float(t) for t in re.findall(NUM, attr(s, "points") or "")]
+        return ((v[0], v[1]), (v[-2], v[-1])) if len(v) >= 4 else (None, None)
+    _, a, b = path_points(attr(s, "d") or "")
+    return a, b
+
+
+def shape_key(ln):
+    """The line without its paint: two lines with one key differ only in colour or weight."""
+    s = key(ln)
+    for a in PAINT_ATTRS:
+        s = re.sub(rf'\s{a}="[^"]*"', "", s)
+    return s
+
+
+def text_of(ln):
+    if not ln.strip().startswith("<text"):
+        return None
+    t = re.sub(r"<[^>]*>", "", ln).strip()
+    return t or None
+
+
+class Row:
+    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep")
+
+    def __init__(self, line, at, until=None):
+        self.line, self.at, self.until = line, at, until
+        self.hold = self.wait = self.rep = False
+        self.move = None
+
+
 def main(out, files):
     steps = [body(lines_of(f)) for f in files]
+    n = len(steps)
     head, last, tail = steps[-1]
     keysets = [set(key(l) for l in items) for _, items, _ in steps]
+    last_keys = [key(l) for l in last]
 
-    # first step from which an element is present in every later step
-    def first_at(k):
-        at = len(steps) - 1
-        while at > 0 and k in keysets[at - 1]:
-            at -= 1
-        return at
+    # stays of an element: maximal runs of steps it is present in; the run
+    # that reaches the last step is the element itself, earlier runs are ghosts
+    def runs_of(k):
+        out_runs, start = [], None
+        for s in range(n):
+            if k in keysets[s] and start is None:
+                start = s
+            if k not in keysets[s] and start is not None:
+                out_runs.append((start, s))
+                start = None
+        if start is not None:
+            out_runs.append((start, None))
+        return out_runs
 
-    # elements dropped before the last step: visible on [first seen, until)
     ghosts = []  # (anchor index in last, line, at, until)
-    for s, (_, items, _) in enumerate(steps[:-1]):
+    seen_runs = set()
+    for s, (_, items, _) in enumerate(steps):
         for idx, ln in enumerate(items):
             k = key(ln)
-            if k in keysets[-1]:
-                continue
-            seen = min(j for j in range(len(steps)) if k in keysets[j])
-            if seen != s:
-                continue
-            until = next(j for j in range(s + 1, len(steps)) if k not in keysets[j])
-            # anchor: next line after it that survives to the end
-            anchor = len(last)
-            for nxt in items[idx + 1:]:
-                if key(nxt) in keysets[-1]:
-                    anchor = [key(l) for l in last].index(key(nxt))
-                    break
-            ghosts.append((anchor, ln, s, until))
+            for a, b in runs_of(k):
+                if a != s or b is None or (k, a) in seen_runs:
+                    continue
+                seen_runs.add((k, a))
+                if k in last_keys:
+                    anchor = last_keys.index(k)
+                else:
+                    anchor = len(last)  # next line after it that survives to the end
+                    for nxt in items[idx + 1:]:
+                        if key(nxt) in last_keys:
+                            anchor = last_keys.index(key(nxt))
+                            break
+                ghosts.append((anchor, ln, a, b))
 
-    rows = []  # (line, at, until)
+    rows = []
     for i, ln in enumerate(last):
         for g in [g for g in ghosts if g[0] == i]:
-            rows.append((g[1], g[2], g[3]))
-        rows.append((ln, first_at(key(ln)), None))
+            rows.append(Row(g[1], g[2], g[3]))
+        k = key(ln)
+        final_start = [a for a, b in runs_of(k) if b is None][0]
+        rows.append(Row(ln, final_start, None))
     for g in [g for g in ghosts if g[0] == len(last)]:
-        rows.append((g[1], g[2], g[3]))
+        rows.append(Row(g[1], g[2], g[3]))
+
+    # replacements: what leaves at step k and what arrives at step k
+    warnings, stubs = [], []
+    moved = 0
+    for k in range(1, n):
+        leaving = [r for r in rows if r.until == k]
+        arriving = [r for r in rows if r.at == k]
+        # same shape, new paint: a colour transition, not a dip
+        for old in leaving:
+            for new in arriving:
+                if new is old or new.hold or old.hold:
+                    continue
+                if shape_key(old.line) == shape_key(new.line) and key(old.line) != key(new.line):
+                    old.hold = True
+                    # keep the old one right under the new one
+                    rows.remove(old)
+                    rows.insert(rows.index(new), old)
+                    new.rep = True
+                    break
+        # a different thing in the same place waits for the old one to go
+        olds = [r for r in leaving if not r.hold]
+        for new in arriving:
+            if new.rep or is_link(new.line):
+                continue
+            nb = bbox(new.line)
+            if any(overlap_ratio(nb, bbox(o.line)) > 0.3 for o in olds if not is_link(o.line)):
+                new.wait = True
+        # the same text leaves one place and arrives at another: a move
+        for old in leaving:
+            t = text_of(old.line)
+            if not t or old.hold:
+                continue
+            for new in arriving:
+                if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and new.move is None:
+                    moved += 1
+                    old.move = new.move = str(moved)
+                    ob, nbx = bbox(old.line), bbox(new.line)
+                    dx, dy = (ob[0] - nbx[0], ob[1] - nbx[1]) if ob and nbx else (0.0, 0.0)
+                    new.wait = False
+                    warnings.append(f'merge_steps: move? "{t}" leaves at step {k} and arrives elsewhere in the same step; '
+                                    f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")
+                    stubs.append((moved, t, k, dx, dy))
+                    break
 
     # reading-order index per step
     order = {}
-    for at in range(len(steps)):
-        mine = sorted([r for r in rows if r[1] == at and ELEM.match(r[0])], key=lambda r: pos(r[0]))
-        for n, r in enumerate(mine):
-            order[id(r)] = n
+    for at in range(n):
+        mine = sorted([r for r in rows if r.at == at and ELEM.match(r.line)], key=lambda r: pos(r.line))
+        for j, r in enumerate(mine):
+            order[id(r)] = j
 
-    # groups: runs of lines with the same (at, until); a connector is always
-    # a group of its own so it can draw before the thing it points at
+    # groups: runs of lines with the same (at, until, hold, wait, repaint); a connector is
+    # always a group of its own so it can draw before the thing it points at
     groups, i = [], 0
     while i < len(rows):
-        ln, at, until = rows[i]
-        if at == 0 and until is None:
-            groups.append(("static", [rows[i]]))
+        r0 = rows[i]
+        if r0.at == 0 and r0.until is None:
+            groups.append(("static", [r0]))
             i += 1
             continue
         j = i
-        while j < len(rows) and rows[j][1] == at and rows[j][2] == until:
+        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep:
             j += 1
         run = []
         for r in rows[i:j]:
-            if is_link(r[0]):
+            if is_link(r.line):
                 if run:
                     groups.append(("obj", run))
                 groups.append(("link", [r]))
@@ -164,51 +400,62 @@ def main(out, files):
             groups.append(("obj", run))
         i = j
 
-    # per step: group ordinal in reading order; objects wait for links
-    gi, has_link = {}, {}
-    for at in range(len(steps)):
-        mine = [g for g in groups if g[0] != "static" and g[1][0][1] == at]
-        has_link[at] = any(g[0] == "link" for g in mine)
-        for n, g in enumerate(sorted(mine, key=lambda g: min(order.get(id(r), 0) for r in g[1]))):
-            gi[id(g)] = n
+    gi = {}
+    for at in range(n):
+        mine = [g for g in groups if g[0] != "static" and g[1][0].at == at]
+        for j, g in enumerate(sorted(mine, key=lambda g: min(order.get(id(r), 0) for r in g[1]))):
+            gi[id(g)] = j
 
-    def boxes(at):
-        out = []
-        for g in groups:
-            if g[0] != "obj" or g[1][0][1] != at:
-                continue
-            for r in g[1]:
-                m = re.search(r'<rect[^>]*\bx="([\d.]+)"[^>]*\by="([\d.]+)"[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"', r[0])
-                if m:
-                    out.append(tuple(map(float, m.groups())))
-        return out
-
-    def starts_in_new(ln, at):
-        m = re.search(r'\bd="M\s*(-?[\d.]+)[ ,](-?[\d.]+)', ln) or re.search(r'\bx1="(-?[\d.]+)"[^>]*\by1="(-?[\d.]+)"', ln)
-        if not m:
-            return False
-        x, y = map(float, m.groups())
-        return any(bx - 2 <= x <= bx + bw + 2 and by - 2 <= y <= by + bh + 2 for bx, by, bw, bh in boxes(at))
+    # tiers: depth in the connector graph of one step
+    tier = {}
+    for at in range(n):
+        mine = [g for g in groups if g[0] != "static" and g[1][0].at == at]
+        has_link = any(g[0] == "link" for g in mine)
+        box = {id(g): union([bbox(r.line) for r in g[1]]) for g in mine if g[0] == "obj"}
+        edge = {id(g): ends(g[1][0].line) for g in mine if g[0] == "link"}
+        into, outof = [], []  # (link, obj): link ends in obj; (obj, link): link starts in obj
+        for lg in [g for g in mine if g[0] == "link"]:
+            a, b = edge[id(lg)]
+            for og in [g for g in mine if g[0] == "obj"]:
+                ina, inb = inside(a, box[id(og)], 4), inside(b, box[id(og)], 6)
+                if ina and inb:
+                    continue
+                if inb:
+                    into.append((lg, og))
+                if ina:
+                    outof.append((og, lg))
+        has_in = {id(og) for _, og in into}
+        for g in mine:
+            tier[id(g)] = 0 if g[0] == "link" or g[1][0].rep else (1 if has_link and id(g) not in has_in else 0)
+        for _ in range(len(mine) + 1):
+            changed = False
+            for lg, og in into:
+                if tier[id(og)] < tier[id(lg)] + 1:
+                    tier[id(og)] = min(tier[id(lg)] + 1, len(mine))
+                    changed = True
+            for og, lg in outof:
+                if tier[id(lg)] < tier[id(og)] + 1:
+                    tier[id(lg)] = min(tier[id(og)] + 1, len(mine))
+                    changed = True
+            if not changed:
+                break
 
     out_lines = list(head)
     for g in groups:
         kind, run = g
         if kind == "static":
-            out_lines.append(run[0][0])
+            out_lines.append(run[0].line)
             continue
-        at, until = run[0][1], run[0][2]
-        attrs = f' class="st {kind}" data-at="{at}"' + (f' data-until="{until}"' if until is not None else "")
-        # tier 0: links from parts already shown; 1: parts those links point at;
-        # 2: links that leave a part added in this step. CSS turns the tier
-        # into a delay, so a deck can override it per step without !important.
-        tier = 0
-        if kind == "obj" and has_link[at]:
-            tier = 1
-        elif kind == "link" and starts_in_new(run[0][0], at):
-            tier = 2
-        out_lines.append(f'<g{attrs} data-tier="{tier}" style="--i:{gi[id(g)]}">')
+        r0 = run[0]
+        attrs = f' class="st {kind}" data-at="{r0.at}"' + (f' data-until="{r0.until}"' if r0.until is not None else "")
+        wait = r0.wait
+        move = next((r.move for r in run if r.move), None)
+        extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (f' data-move="{move}"' if move else "")
+        # CSS turns --t into a delay (tier times --m-after-link), so a deck
+        # can override it per step without !important.
+        out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}">')
         for r in run:
-            l = r[0]
+            l = r.line
             if is_connector(l):
                 # The draw CSS assumes a path length of 1.
                 if "pathLength=" in l:
@@ -221,7 +468,17 @@ def main(out, files):
         out_lines.append("</g>")
     out_lines += tail
     open(out, "w", encoding="utf-8").write("\n".join(out_lines) + "\n")
-    print(f"{out}: {len(steps)} steps, {sum(1 for r in rows if r[1] > 0)} new elements, {len(ghosts)} replaced")
+    holds = sum(1 for r in rows if r.hold)
+    waits = sum(1 for r in rows if r.wait)
+    print(f"{out}: {n} steps, {sum(1 for r in rows if r.at > 0)} new elements, "
+          f"{sum(1 for r in rows if r.until is not None)} replaced ({holds} repainted in place, {waits} waiting), {moved} moves")
+    for w in warnings:
+        print(w, file=sys.stderr)
+    for num_, t, k, dx, dy in stubs:
+        print(f'/* move {num_}: "{t}" at step {k}; the offset is from the old place to the new one */')
+        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move="{num_}"] {{ transition-duration: 0s; transition-delay: 0s; }}')
+        print(f'section[data-step="{k}"]:not([data-motion-dir="back"]) [data-move="{num_}"][data-at="{k}"] {{ animation: move-{num_} var(--m-move) var(--ease-move) .7s both; }}')
+        print(f"@keyframes move-{num_} {{ from {{ transform: translate({dx:g}px, {dy:g}px); }} to {{ transform: none; }} }}")
 
 
 if __name__ == "__main__":

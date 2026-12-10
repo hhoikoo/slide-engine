@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Checks for lint.py. Run: python3 engine/motion-tools/test_lint.py"""
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = os.path.join(HERE, "..", "test", "lint")
+LINT = os.path.join(HERE, "lint.py")
+failed = 0
+
+
+def check(name, ok, detail=""):
+    global failed
+    print(f"{'ok  ' if ok else 'FAIL'} {name}{': ' + detail if detail and not ok else ''}")
+    failed += not ok
+
+
+def lint(*paths):
+    r = subprocess.run([sys.executable, LINT, *paths], capture_output=True, text=True)
+    return r.returncode, r.stdout
+
+
+def png(path, w, h, drawn):
+    """RGBA PNG, transparent except a block of `drawn` rows of opaque pixels."""
+    rows = b""
+    for y in range(h):
+        px = b"\xff\xff\xff\xff" * w if y < drawn else b"\x00\x00\x00\x00" * w
+        rows += b"\x00" + px
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+rc, out = lint(os.path.join(FIX, "pop.py"))
+check("a long run_time is flagged", "run_time=3.0" in out, out)
+check("a run_time marked # lint: long passes", "run_time=2.4" not in out, out)
+check("self.add after the first play is flagged", "self.add after the first self.play" in out, out)
+check("a scene that ends fading out is flagged", "the last play fades out" in out, out)
+check("a clean scene passes", lint(os.path.join(FIX, "ok.py"))[0] == 0)
+check("self.add before the first play is allowed", "ok.py" not in out)
+
+d = tempfile.mkdtemp()
+png(os.path.join(d, "empty.png"), 40, 20, 0)
+png(os.path.join(d, "full.png"), 40, 20, 10)
+rc, out = lint(os.path.join(d, "empty.png"))
+check("an empty poster is flagged", rc == 1 and "poster is empty" in out, out)
+check("a drawn poster passes", lint(os.path.join(d, "full.png"))[0] == 0)
+
+print(f"{failed} failed" if failed else "all passed")
+sys.exit(1 if failed else 0)

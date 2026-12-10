@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Checks for merge_steps.py. Run: python3 engine/motion-tools/test_merge_steps.py
 
-Merges a small series whose connectors already carry a class and a
-pathLength, and checks that the output parses as XML (a repeated attribute
-does not) and that "draw" joins the existing class list.
+- A series whose connectors already carry a class and a pathLength: the
+  output parses as XML (a repeated attribute does not) and "draw" joins the
+  existing class list.
+- Tiers follow the depth of the connector graph of one step.
+- A replacement waits for what it replaces; a same-shape replacement is a
+  repaint that holds the old one underneath.
+- An element that leaves and returns is emitted once per stay.
+- Text that leaves one place and arrives at another gets a warning, a
+  data-move hook and a keyframe stub.
 """
 import os
 import subprocess
@@ -28,6 +34,44 @@ B = A[:-1] + [
     '<rect x="300" y="50" width="120" height="80" fill="#3b6e8f"/>',
     "</svg>",
 ]
+
+
+def merge(series):
+    """Merge a list of step bodies (lists of element lines); return (root, stdout, stderr)."""
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, body in enumerate(series):
+            p = os.path.join(d, f"s{i}.svg")
+            open(p, "w", encoding="utf-8").write("\n".join([HEAD] + body + ["</svg>"]) + "\n")
+            paths.append(p)
+        out = os.path.join(d, "out.svg")
+        r = subprocess.run([sys.executable, os.path.join(HERE, "merge_steps.py"), out, *paths], capture_output=True, text=True, check=True)
+        return ET.fromstring(open(out, encoding="utf-8").read()), r.stdout, r.stderr
+
+
+def groups(root):
+    return [g for g in root.iter(NS + "g") if g.get("data-at") is not None]
+
+
+def group_with(root, tag, **attrs):
+    """The merged group that holds an element of this tag with these attributes."""
+    for g in groups(root):
+        for e in g:
+            if e.tag == NS + tag and all(e.get(k) == v for k, v in attrs.items()):
+                return g
+    return None
+
+
+def rect(x, y, fill="#3b6e8f"):
+    return f'<rect x="{x}" y="{y}" width="120" height="60" fill="{fill}"/>'
+
+
+def arrow(x1, y1, x2, y2):
+    return f'<path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="#ddd"/>'
+
+
+def label(x, y, t):
+    return f'<text x="{x}" y="{y}" font-size="20" text-anchor="middle" fill="#fff">{t}</text>'
 
 
 def main():
@@ -58,6 +102,55 @@ def main():
         check("draw joins existing classes", classes == ["draw", "draw", "flow draw", "flow thin draw"], str(classes))
         check("one pathLength each, overwritten to 1", all(e.get("pathLength") == "1" for e in links) and len(links) == 4)
         check("no repeated class attribute", all(l.count(' class="') <= 1 for l in text.splitlines()))
+
+    # tiers follow graph depth: A shown, A to B, B to C, C to D
+    root, _, _ = merge([
+        [rect(20, 20)],
+        [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), arrow(320, 50, 380, 50), rect(380, 20),
+         arrow(500, 50, 560, 50), rect(560, 20)],
+    ])
+    got = [g.get("data-tier") for g in groups(root)]
+    check("a chain gets one tier per hop", sorted(got) == ["0", "1", "2", "3", "4", "5"], str(got))
+    check("a link from a shown part is tier 0", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "0")
+    check("the part it points at is tier 1", group_with(root, "rect", x="200").get("data-tier") == "1")
+    check("the next link waits for that part", group_with(root, "path", d="M320 50 L380 50").get("data-tier") == "2")
+    check("--t carries the tier", "--t:3" in group_with(root, "rect", x="380").get("style"))
+
+    # a part that no link points at waits for the step's links (one tier)
+    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), rect(20, 120)]])
+    check("an unattached part waits one tier", group_with(root, "rect", y="120").get("data-tier") == "1", str(group_with(root, "rect", y="120").attrib))
+
+    # a replacement in the same place waits; the old one leaves
+    root, _, _ = merge([[rect(20, 20), label(80, 200, "one")], [rect(20, 20), label(80, 200, "two")]])
+    new = group_with(root, "text")
+    old = [g for g in groups(root) if g.get("data-until") == "1"][0]
+    check("a replacement in the same place waits", new.get("data-at") == "1" and new.get("data-wait") is not None, str(new.attrib))
+    check("the replaced part does not wait", old.get("data-wait") is None and old.get("data-hold") is None, str(old.attrib))
+    check("a part in another place does not wait", all(g.get("data-wait") is None for g in groups(root) if g is not new))
+
+    # same shape, new paint: the old one holds underneath, nothing waits
+    root, _, _ = merge([[rect(20, 20, "#555555")], [rect(20, 20, "#0b62b0")]])
+    gs = groups(root)
+    old = [g for g in gs if g.get("data-until") == "1"][0]
+    new = [g for g in gs if g.get("data-at") == "1"][0]
+    check("a repaint holds the old shape", old.get("data-hold") is not None, str(old.attrib))
+    check("a repaint does not wait", new.get("data-wait") is None, str(new.attrib))
+    order = [g.get("data-until") is not None for g in root.iter(NS + "g") if g.get("data-at") is not None]
+    check("the old shape sits under the new one", order == [True, False], str(order))
+
+    # leaves and returns: one stay per presence
+    root, _, _ = merge([[rect(20, 20), rect(300, 20)], [rect(20, 20), rect(300, 20)], [rect(20, 20)], [rect(20, 20), rect(300, 20)]])
+    stays = sorted((g.get("data-at"), g.get("data-until")) for g in groups(root) if any(e.get("x") == "300" for e in g))
+    check("an element that leaves and returns keeps both stays", stays == [("0", "2"), ("3", None)], str(stays))
+
+    # a move: same text, another place
+    root, out, err = merge([[rect(20, 20)], [rect(20, 20), label(60, 100, "35")], [rect(20, 20), label(260, 100, "35")]])
+    check("a move warns", "move?" in err and '"35"' in err, err)
+    moved = [g for g in groups(root) if g.get("data-move")]
+    check("both stays carry data-move", len(moved) == 2, str([g.attrib for g in moved]))
+    check("the stub has keyframes with the offset", "@keyframes move-1" in out and "translate(-200px" in out, out)
+    root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), label(60, 100, "35"), label(160, 100, "36")]])
+    check("no move, no warning", "move?" not in err and out.strip().startswith("/*") is False)
 
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0

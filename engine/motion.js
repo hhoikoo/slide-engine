@@ -91,6 +91,9 @@ function expandStepsForPrint(html) {
  * hooks merge_steps.py puts in a figure (docs/motion.md):
  * - a .draw connector draws on the step that adds it, and shows drawn on
  *   later steps and when the step goes back (data-motion-dir="back");
+ * - a part that a later step replaces leaves at once (data-until), or,
+ *   when a same-shape part repaints it (data-hold), stays until the new
+ *   one has faded in on top;
  * - on a .stagger slide, the elements of a g.st group are hidden before
  *   the group's step, so the theme can fade them in one by one.
  * The timing comes from the theme's tokens, with the house values as
@@ -98,6 +101,8 @@ function expandStepsForPrint(html) {
  */
 function stepCss(max) {
   const hidden = [];
+  const leave = [];
+  const hold = [];
   const stagger = [];
   const draw = [];
   for (let k = 1; k <= max; k++) {
@@ -107,12 +112,16 @@ function stepCss(max) {
     }
     for (let s = k; s <= max; s++) {
       hidden.push(`section[data-step="${s}"] [data-until="${k}"]`);
+      leave.push(`section[data-step="${s}"] [data-until="${k}"]`);
+      hold.push(`section[data-step="${s}"] [data-until="${k}"][data-hold]`);
     }
     draw.push(`section[data-step="${k}"] [data-at="${k}"] .draw`);
   }
   return `
 section[data-steps] [data-at], section[data-steps] [data-until] { transition: opacity .45s ease var(--d, 0s); }
 ${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
+${leave.join(",\n")} { transition-delay: 0s; }
+${hold.join(",\n")} { transition-delay: var(--m-fade, .45s); transition-duration: .01s; }
 ${stagger.join(",\n")} { opacity: 0; --m-st-delay: 0s; }
 ${draw.join(",\n")} {
   stroke-dasharray: 1;

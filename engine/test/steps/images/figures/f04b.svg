@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" width="900" height="260">
+<rect x="20" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+<text x="90" y="110" fill="#fff" font-size="24" text-anchor="middle">A</text>
+<path d="M160 100 L240 100" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="240" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+<text x="310" y="110" fill="#fff" font-size="24" text-anchor="middle">B</text>
+<path d="M380 100 L460 100" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="460" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+<text x="530" y="110" fill="#fff" font-size="24" text-anchor="middle">C</text>
+<rect x="700" y="60" width="140" height="80" rx="10" fill="#c97b2a"/>
+<text class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Chain</text>
+</svg>

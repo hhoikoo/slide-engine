@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 """Flag motion that docs/motion.md rules out. Usage: lint.py FILE...
 
-Reads CSS (a deck's theme.css or a section file's <style>) and Manim
-scene files (.py). Prints one line per finding and exits 1 if any.
+Reads CSS (a deck's theme.css or a section file's <style>), Manim scene
+files (.py) and posters (.png). Prints one line per finding and exits 1
+if any. For a Manim scene it also flags:
+- run_time above 1.6 s (a continuous sweep that the argument needs may
+  say so with a "# lint: long" comment on the line);
+- self.add after the first self.play in construct: the object pops in;
+- a last self.play that fades things out: the last frame, which is the
+  poster and the print still, would be empty or bare.
+A poster is flagged when almost nothing in it is drawn.
 """
 import re
+import struct
 import sys
+import zlib
 
 CSS_RULES = [
     (r"cubic-bezier\([^)]*?,\s*(1\.[0-9]*[1-9]|[2-9][\d.]*)\s*,", "overshoot easing (a y value above 1): no bounce or pop"),
@@ -24,14 +33,108 @@ PY_RULES = [
 ]
 
 
+RUN_TIME = re.compile(r"run_time\s*=\s*([0-9]*\.?[0-9]+)")
+
+
+def scene_findings(path, src):
+    """Findings that need the structure of a scene: (line, message)."""
+    out = []
+    lines = src.splitlines()
+    for i, ln in enumerate(lines, 1):
+        for m in RUN_TIME.finditer(ln):
+            if float(m.group(1)) > 1.6 and "lint: long" not in ln:
+                out.append((i, f"run_time={m.group(1)}: a single change takes at most 1.6 s (mark a needed sweep with # lint: long)"))
+    # per construct: self.add after the first self.play
+    for m in re.finditer(r"^( *)def construct\(self\)[^\n]*:\n", src, re.M):
+        indent = len(m.group(1))
+        start = src.count("\n", 0, m.end())
+        end = len(lines)
+        for j in range(start, len(lines)):
+            if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent:
+                end = j
+                break
+        played, last_play = False, None
+        for j in range(start, end):
+            ln = lines[j]
+            if re.search(r"self\.play\(", ln):
+                played = True
+                last_play = j
+            elif played and re.search(r"self\.add\(", ln):
+                out.append((j + 1, "self.add after the first self.play: the object pops in; fade it in"))
+        if last_play is not None:
+            call, depth = [], 0
+            for j in range(last_play, end):
+                call.append(lines[j])
+                depth += lines[j].count("(") - lines[j].count(")")
+                if depth <= 0:
+                    break
+            if re.search(r"fade_out|FadeOut", " ".join(call)):
+                out.append((last_play + 1, "the last play fades out: the last frame is the poster and the print still, keep the result on screen"))
+    return out
+
+
+def png_opaque_share(path):
+    """Share of pixels that are drawn: alpha above 16 for RGBA, not the corner colour otherwise."""
+    data = open(path, "rb").read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos, idat, w = 8, b"", 0
+    ctype = depth = 0
+    while pos < len(data):
+        n, t = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + n]
+        if t == b"IHDR":
+            w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+            if interlace or depth != 8 or ctype not in (2, 6):
+                return None
+        elif t == b"IDAT":
+            idat += chunk
+        pos += 12 + n
+    bpp = 4 if ctype == 6 else 3
+    raw, stride, prev, drawn, first = zlib.decompress(idat), w * bpp, bytearray(w * bpp), 0, None
+    p = 0
+    for _ in range(h):
+        f, row = raw[p], bytearray(raw[p + 1:p + 1 + stride])
+        p += 1 + stride
+        for i in range(stride):
+            a = row[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            if f == 1: row[i] = (row[i] + a) & 255
+            elif f == 2: row[i] = (row[i] + b) & 255
+            elif f == 3: row[i] = (row[i] + (a + b) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                row[i] = (row[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        for x in range(w):
+            px = row[x * bpp:(x + 1) * bpp]
+            if ctype == 6:
+                drawn += px[3] > 16
+            else:
+                first = first or bytes(px)
+                drawn += bytes(px) != first
+        prev = row
+    return drawn / float(w * h)
+
+
 def main(paths):
     bad = 0
     for p in paths:
+        if p.endswith(".png"):
+            share = png_opaque_share(p)
+            if share is not None and share < 0.005:
+                print(f"{p}: poster is empty ({share:.2%} of pixels drawn): end the scene on the finished figure")
+                bad += 1
+            continue
         src = open(p, encoding="utf-8").read()
         rules = PY_RULES if p.endswith(".py") else CSS_RULES
         if p.endswith(".py") and ("house_style" in p or "house_math" in p):
             continue
         seen = set()
+        if p.endswith(".py"):
+            for line, msg in scene_findings(p, src):
+                print(f"{p}:{line}: {msg}")
+                bad += 1
         for pat, msg in rules:
             for m in re.finditer(pat, src):
                 line = src.count("\n", 0, m.start()) + 1
