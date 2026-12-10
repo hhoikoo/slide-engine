@@ -103,6 +103,19 @@ Render with the plugin's wrapper. It writes a transparent WebM at the slide-body
 
 Use the WebM, not an MP4. An opaque video's background never matches the slide exactly: Chrome decodes Manim's untagged colour a few levels darker, and the video shows as a panel. The transparent WebM lets the slide's own background through.
 
+## Interactive components
+
+An interactive slide lets the viewer move something that steps and video cannot: turn a shape, drag a control, switch a view. Use one when the viewer's own hands make the point, such as a view that looks like noise until it is lined up. Use steps or video when the point is the same for every viewer. How a deck writes one is in `docs/authoring.md`; these are the rules for how it behaves.
+
+1. The slide arrives like any other slide: the component's first frame is its start state, drawn when the page loads and again by `reset` on every re-entry. The recording, the poster and the first frame the audience sees agree.
+2. Start state first, then the move. Do not play an intro that the viewer has to wait through before the controls work, and do not auto-run past the first touch: the first drag or click stops any idle animation.
+3. `leave` stops everything: frame loops, timers, listeners on the window. A slide that is not shown costs nothing.
+4. A drag never moves the slide, and an arrow key moves it unless the component has focus and asked for the keys. A viewer who clicked a button must still be able to press an arrow.
+5. Motion in the component follows the timing tokens: `--m-emph` for a state change in a control, `--m-move` for something travelling. Read them with `ctx.token` when the canvas needs them.
+6. Every control shows its state: a toggle uses `aria-pressed`, a disabled control is disabled. Do not hide a state in a label that changes.
+7. The poster is a state worth printing, not the start state when the start state is noise. Check it as you check a video's last frame.
+8. A component declares a `demo` so `record.cjs` can record it; the demo shows what the audience is meant to do, at the pace a person does it.
+
 ## Correctness
 
 Motion that is clean and wrong is worse than none. Before drawing, answer these. Review them again on the render.
@@ -130,7 +143,7 @@ engine/motion-tools/every_frame.sh fNN.webm 2.0 3.4 900:320:1200:820 check.png  
 python3 engine/motion-tools/lint.py presentations/pNNN/theme.css path/to/scene.py path/to/fNN.poster.png
 ```
 
-`record.cjs` records every slide unless you name some, and each file begins as the slide is entered and holds step 0 before the first key press, so a video's opening move and the first state are in it. The page navigation bar is hidden, so nothing waits for it. A video slide is recorded for the video's length. Each step is held for `HOLD` ms at least (2600 by default) and then until every transition and animation in the slide has finished, plus `MARGIN` ms (400), up to `CAP` ms (10000), so a step whose last part starts late is recorded to its final state; the printed line gives the time each step was held. Tiles in a strip are large enough to judge overlap; a strip covers the first 30 seconds unless `from` and `to` say otherwise, so cut a longer recording into several strips with those arguments. `record.cjs` prints the second at which the slide became the active one; `LEAD` sets how long the neighbour slide shows before it (250 ms).
+`record.cjs` records every slide unless you name some, and each file begins as the slide is entered and holds step 0 before the first key press, so a video's opening move and the first state are in it. The page navigation bar is hidden, so nothing waits for it. A video slide is recorded for the video's length. An interactive slide is recorded by running the `demo` its component declares; one without a demo is skipped, with a note in the output, unless the slide has steps, which are then recorded. Each step is held for `HOLD` ms at least (2600 by default) and then until every transition and animation in the slide has finished, plus `MARGIN` ms (400), up to `CAP` ms (10000), so a step whose last part starts late is recorded to its final state; the printed line gives the time each step was held. Tiles in a strip are large enough to judge overlap; a strip covers the first 30 seconds unless `from` and `to` say otherwise, so cut a longer recording into several strips with those arguments. `record.cjs` prints the second at which the slide became the active one; `LEAD` sets how long the neighbour slide shows before it (250 ms).
 
 Check every stepped slide and every video, not a sample. In each strip, check that:
 

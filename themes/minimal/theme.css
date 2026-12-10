@@ -865,3 +865,70 @@ section.stagger[data-steps] g.st[data-at] > * {
   transition: opacity var(--m-fade) var(--ease-fade)
     var(--m-st-delay, calc(var(--d, 0s) + var(--j, 0) * var(--m-stagger)));
 }
+
+/* --------------------------------------------------------------
+   Interactive slides: layout and the control kit
+
+   A slide with class interactive holds a text column (.ix-text) and
+   a stage (.ix-stage) with the component in it. Controls sit in
+   .ix-controls: .ix-btn, .ix-btn.ix-primary and .ix-seg, a segmented
+   toggle whose buttons carry aria-pressed. All colours are tokens, so
+   minimal-dark restyles them. Controls do not print.
+   -------------------------------------------------------------- */
+section.interactive > .ix-wrap {
+  position: absolute;
+  left: 60px;
+  right: 60px;
+  top: 50px;
+  bottom: 90px;
+  display: flex;
+  gap: 40px;
+  align-items: center;
+}
+section.interactive .ix-text { flex: 0 0 440px; }
+section.interactive .ix-text h2 { margin: 0 0 12px; font-size: 40px; }
+section.interactive .ix-text ul { font-size: 22px; margin: 0; }
+section.interactive .ix-stage { flex: 1; display: flex; flex-direction: column; align-items: center; }
+section.interactive .ix-stage canvas { max-width: 100%; height: auto; }
+section.interactive .ix-info { margin-top: 8px; font-family: var(--font-mono); font-size: 16px; color: var(--color-fg-muted); }
+
+section .ix-controls { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: 16px; }
+section .ix-group { display: flex; gap: 10px; }
+section .ix-btn {
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  height: 44px;
+  padding: 0 18px;
+  color: var(--color-fg);
+  background: transparent;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--m-emph, .4s) ease, border-color var(--m-emph, .4s) ease, color var(--m-emph, .4s) ease;
+}
+section .ix-btn:hover { background: var(--color-bg-muted); border-color: var(--color-fg-subtle); }
+section .ix-btn:focus-visible,
+section .ix-seg button:focus-visible,
+section [data-interactive]:focus-visible { outline: 2px solid var(--color-mark); outline-offset: 2px; }
+section .ix-btn.ix-primary { background: var(--color-mark); border-color: var(--color-mark); color: var(--color-bg); font-weight: 700; }
+section .ix-btn.ix-primary:hover { border-color: var(--color-fg); }
+section .ix-btn:disabled,
+section .ix-seg button:disabled { opacity: .4; cursor: default; pointer-events: none; }
+section .ix-seg { display: inline-flex; border: 1px solid var(--color-rule); border-radius: 8px; padding: 3px; gap: 3px; background: var(--color-bg-muted); }
+section .ix-seg button {
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-fg-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--m-emph, .4s) ease, color var(--m-emph, .4s) ease;
+}
+section .ix-seg button:hover { background: var(--color-rule); }
+section .ix-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-bg); }
+@media print { section .ix-controls { display: none; } }

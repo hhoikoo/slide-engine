@@ -21,8 +21,10 @@ function check(name, ok, detail) {
   if (!ok) failed++
 }
 
-// Slide 10, the last slide, has 7 steps; End lands on its last step.
+// Slide 10 has 7 steps; two slides follow it, so End plus two ArrowLeft
+// presses land on its last step.
 const LAST_SLIDE_STEPS = 7
+const SLIDES_AFTER_10 = 3 // slide 12 has one step
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -34,6 +36,7 @@ const CHAIN_SLIDE_STEPS = 1
 // Slide 8 at its last step (1), entered backwards from slide 9.
 async function toSlide8End(page) {
   await page.keyboard.press('End')
+  for (let i = 0; i < SLIDES_AFTER_10; i++) await page.keyboard.press('ArrowLeft')
   for (let i = 0; i < LAST_SLIDE_STEPS + 1 + CHAIN_SLIDE_STEPS + 1; i++) await page.keyboard.press('ArrowLeft')
 }
 
@@ -51,6 +54,9 @@ async function state(page) {
   const browser = await puppeteer.launch({ headless: 'shell', args: ['--autoplay-policy=no-user-gesture-required'] })
   const page = await browser.newPage()
   await page.setViewport({ width: 1280, height: 720 })
+  const pageErrors = []
+  page.on('pageerror', (e) => pageErrors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(m.text()) })
   await page.goto('file://' + html)
   await page.evaluate(() => document.fonts.ready)
 
@@ -301,6 +307,7 @@ async function state(page) {
     }
   })
   await page.keyboard.press('End')
+  for (let i = 0; i < SLIDES_AFTER_10; i++) await page.keyboard.press('ArrowLeft')
   for (let i = 0; i < LAST_SLIDE_STEPS; i++) await page.keyboard.press('ArrowLeft')
   await wait(1200)
   let g = await st()
@@ -362,6 +369,170 @@ async function state(page) {
   await new Promise((r) => setTimeout(r, 500))
   await page.screenshot({ path: path.join(shots, 'mermaid.png') })
 
+  // Interactive slides (11: a dial with a poster, 12: a counter without one).
+  const ix = () => page.evaluate(() => {
+    const sec = document.querySelector('svg.bespoke-marp-active section')
+    const root = document.querySelector('[data-interactive="dial"]')
+    const cv = root.querySelector('canvas')
+    return { slide: sec.id, ...root.dataset, angle: Number(cv.dataset.angle), lastDx: cv.dataset.lastDx, dirAttr: root.closest('section').dataset.motionDir || '' }
+  })
+  const gotoSlide = async (n) => { await page.evaluate((k) => { location.hash = '#' + k }, n); await wait(500) }
+  const canvasRect = () => page.evaluate(() => { const r = document.querySelector('[data-interactive="dial"] canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+  const dragBy = async (fx0, fx1) => {
+    const r = await canvasRect()
+    const y = r.y + r.h / 2
+    await page.mouse.move(r.x + r.w * fx0, y)
+    await page.mouse.down()
+    const a0 = (await ix()).angle
+    for (let i = 1; i <= 10; i++) await page.mouse.move(r.x + r.w * (fx0 + ((fx1 - fx0) * i) / 10), y)
+    await page.mouse.up()
+    return { a0, a1: (await ix()).angle, w: r.w }
+  }
+
+  // Earlier checks walked through slides 11 and 12, so count from here; the
+  // dial has been visited, so each entry from here on also resets it.
+  await gotoSlide(10)
+  const base = await ix()
+  const rel = (v, k) => String(Number(v[k] || 0) - Number(base[k] || 0))
+  await gotoSlide(11)
+  await wait(500)
+  let x = await ix()
+  check('interactive: the script ran unescaped', x.slide === '11' && x.ready === '1' && pageErrors.length === 0, JSON.stringify({ ready: x.ready, errors: pageErrors }))
+  const inlined = await page.evaluate(() => {
+    const t = document.querySelector('script[data-ix-src="c01.js"]')
+    return t ? { lt: t.textContent.includes('i < TICKS'), gt: t.textContent.includes('=> {'), esc: t.textContent.includes('&lt;'), srcAttr: t.hasAttribute('src') } : null
+  })
+  check('interactive: an HTML comment opener in the source survives the inlining', x.re === 'true', String(x.re))
+  check('interactive: the component file is inlined verbatim', inlined && inlined.lt && inlined.gt && !inlined.esc && !inlined.srcAttr, JSON.stringify(inlined))
+  check('interactive: enter fired once, forward, and the frame loop runs', rel(x, 'enters') === '1' && x.dir === 'fwd' && x.dirAttr === 'fwd' && Number(x.frames) > Number(base.frames || 0) + 5, JSON.stringify(x))
+  await page.screenshot({ path: path.join(shots, 'interactive-enter.png') })
+
+  // leave: the hook fires and the frame loop stops
+  await page.keyboard.press('ArrowLeft')
+  await wait(300)
+  x = await ix()
+  const framesAtLeave = Number(x.frames)
+  await wait(400)
+  const framesLater = Number((await ix()).frames)
+  check('interactive: leave fired and the frame loop stopped', x.slide === '10' && rel(x, 'leaves') === '1' && framesLater === framesAtLeave, JSON.stringify({ leaves: rel(x, 'leaves'), framesAtLeave, framesLater }))
+  // re-entry forward: reset, then enter; the dial is back in its start state
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  x = await ix()
+  check('interactive: re-entry resets, then enters', x.slide === '11' && rel(x, 'resets') === '2' && rel(x, 'enters') === '2' && x.dir === 'fwd' && x.angle > 1.29 && x.angle < 1.7, JSON.stringify(x))
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  await page.keyboard.press('ArrowLeft')
+  await wait(300)
+  x = await ix()
+  check('interactive: entering from the next slide is data-motion-dir back', x.slide === '11' && x.dir === 'back' && x.dirAttr === 'back' && rel(x, 'enters') === '3', JSON.stringify(x))
+  const dials = await page.evaluate(() => { const r = document.querySelector('[data-interactive="counter"]'); return { ready: r.dataset.ready, mounts: r.dataset.mounts, scripts: document.querySelectorAll('script[data-ix-src="c02.js"]').length } })
+  check('interactive: a second component on another slide is mounted', dials.ready === '1')
+  check('interactive: a file listed twice mounts each element once', dials.scripts === 2 && dials.mounts === '1', JSON.stringify(dials))
+
+  // the overview runs no hooks
+  const ov0 = await ix()
+  await page.evaluate(() => { document.body.dataset.bespokeView = 'overview' })
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  await page.keyboard.press('ArrowLeft')
+  await wait(300)
+  const ov1 = await ix()
+  await page.evaluate(() => { document.body.dataset.bespokeView = '' })
+  await wait(200)
+  check('interactive: no hook runs in the overview', ov1.enters === ov0.enters && ov1.leaves === ov0.leaves && ov1.resets === ov0.resets, JSON.stringify({ ov0: [ov0.enters, ov0.leaves], ov1: [ov1.enters, ov1.leaves] }))
+  // the real overview is the same page in an iframe with ?view=overview
+  const ovPage = await browser.newPage()
+  await ovPage.setViewport({ width: 1280, height: 720 })
+  await ovPage.goto('file://' + html + '?view=overview#11')
+  await wait(1200)
+  const ovState = await ovPage.evaluate(() => ({ view: document.body.dataset.bespokeView, enters: document.querySelector('[data-interactive="dial"]').dataset.enters || '0', frames: document.querySelector('[data-interactive="dial"]').dataset.frames || '0' }))
+  await ovPage.close()
+  check('interactive: the overview document runs no component', ovState.view === 'overview' && ovState.enters === '0' && ovState.frames === '0', JSON.stringify(ovState))
+
+  // drag: changes the canvas, not the slide; the delta is in canvas pixels at any scale
+  const pixels = () => page.evaluate(() => document.querySelector('[data-interactive="dial"] canvas').toDataURL().length + ':' + document.querySelector('[data-interactive="dial"] canvas').toDataURL().slice(-40))
+  await page.screenshot({ path: path.join(shots, 'interactive-before-drag.png') })
+  const before = await pixels()
+  const preDrag = await ix()
+  const d1 = await dragBy(0.3, 0.6)
+  await page.screenshot({ path: path.join(shots, 'interactive-after-drag.png') })
+  x = await ix()
+  const want1 = 0.3 * 600 * 0.01
+  check('interactive: a drag turns the dial by the canvas distance', Math.abs(d1.a1 - d1.a0 - want1) < 0.02, JSON.stringify({ d: d1.a1 - d1.a0, want: want1 }))
+  check('interactive: a drag does not change the slide', x.slide === '11' && rel(x, 'leaves') === rel(preDrag, 'leaves'), JSON.stringify({ slide: x.slide, leaves: x.leaves }))
+  check('interactive: a drag changes the canvas', (await pixels()) !== before)
+  await page.setViewport({ width: 640, height: 360 })
+  await wait(500)
+  const d2 = await dragBy(0.3, 0.6)
+  await page.setViewport({ width: 1280, height: 720 })
+  await wait(500)
+  check('interactive: a scaled slide gives the same delta', Math.abs(d2.a1 - d2.a0 - want1) < 0.02 && d2.w < 400, JSON.stringify({ d: d2.a1 - d2.a0, want: want1, w: d2.w }))
+
+  // keys
+  await page.focus('[data-interactive="dial"]')
+  const aKey = (await ix()).angle
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  x = await ix()
+  check('interactive: a focused component keeps the keys it asked for', x.slide === '11' && Math.abs(x.angle - aKey - 0.1) < 0.001, JSON.stringify({ slide: x.slide, d: x.angle - aKey }))
+  await page.mouse.click(20, 20) // outside the component
+  await page.keyboard.press('ArrowLeft')
+  await wait(300)
+  x = await ix()
+  check('interactive: a click outside gives the arrows back to the deck', x.slide === '10', x.slide)
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  const r0 = await canvasRect()
+  await page.mouse.click(r0.x + r0.w / 2, r0.y + r0.h / 2) // focus by pointer
+  await page.keyboard.press('ArrowRight')
+  await wait(200)
+  x = await ix()
+  check('interactive: a click on the component focuses it and the arrow turns the dial', x.slide === '11' && x.angle !== d2.a1, JSON.stringify({ slide: x.slide }))
+  const btn = await page.$('[data-act="align"]')
+  const bb = await btn.boundingBox()
+  await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2)
+  await wait(200)
+  x = await ix()
+  check('interactive: a button works by pointer', x.clicks === '1' && x.angle === 0, JSON.stringify({ clicks: x.clicks, angle: x.angle }))
+  await page.screenshot({ path: path.join(shots, 'interactive-aligned.png') })
+  await page.keyboard.press('ArrowLeft')
+  await wait(300)
+  x = await ix()
+  check('interactive: after a button click the arrows move the slide', x.slide === '10', x.slide)
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  await page.focus('[data-act="align"]')
+  await page.keyboard.press('Space')
+  await wait(200)
+  x = await ix()
+  check('interactive: Space on a focused button presses it, not the slide', x.slide === '11' && x.clicks === '2', JSON.stringify({ slide: x.slide, clicks: x.clicks }))
+  await page.mouse.click(20, 20)
+  const tk = await page.$('[data-act="ticks"]')
+  const tb = await tk.boundingBox()
+  await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2)
+  const pressed = await page.evaluate(() => document.querySelector('[data-act="ticks"]').getAttribute('aria-pressed'))
+  check('interactive: the toggle sets aria-pressed', pressed === 'false', pressed)
+  await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2)
+  // a text field keeps its focus when clicked
+  await gotoSlide(12)
+  await wait(300)
+  const fld = await page.$('[data-act="field"]')
+  const fb = await fld.boundingBox()
+  await page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height / 2)
+  await page.keyboard.type('ab')
+  const typed = await page.evaluate(() => ({ v: document.querySelector('[data-act="field"]').value, f: document.activeElement.dataset.act }))
+  check('interactive: a clicked text field keeps its focus', typed.v === 'ab' && typed.f === 'field', JSON.stringify(typed))
+  await page.mouse.click(20, 20)
+  await gotoSlide(11)
+  // keyboard focus shows a ring on the control kit
+  await page.focus('[data-act="align"]')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  const ring = await page.evaluate(() => { const e = document.activeElement; return e && e.matches(':focus-visible') ? getComputedStyle(e).outlineStyle : 'none' })
+  await page.mouse.click(20, 20)
+  check('interactive: keyboard focus draws a ring', ring === 'solid' || ring === 'auto', ring)
+
   // Print media: every stepped slide at its last step, video swapped for its still.
   await page.emulateMediaType('print')
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
@@ -370,11 +541,17 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
   check('print swaps video for still', pr.video === 'none' && pr.still === 'block', JSON.stringify(pr))
+  const ixPrint = await page.evaluate(() => {
+    const root = document.querySelector('[data-interactive="dial"]')
+    const d = (e) => getComputedStyle(e).display
+    return { poster: d(root.querySelector('img.ix-poster')), canvas: d(root.querySelector('canvas')), controls: d(document.querySelector('.ix-controls')), counter: d(document.querySelector('[data-interactive="counter"] button')) }
+  })
+  check('print shows the poster of an interactive component and hides its controls', ixPrint.poster === 'block' && ixPrint.canvas === 'none' && ixPrint.controls === 'none' && ixPrint.counter !== 'none', JSON.stringify(ixPrint))
 
   // record.cjs: the recording holds the slide's entry and step 0, with no
   // wait for the navigation bar, and one file per slide.
@@ -449,6 +626,26 @@ async function state(page) {
   const flash = at0.filter((f) => f.ops !== '1,0,0')
   check('entering by link shows step 0 without fading from the final step', at0.length > 10 && flash.length === 0, `${flash.length} of ${at0.length} frames differ, first ${JSON.stringify(flash[0])}`)
   await jump.close()
+
+  // record.cjs: a component with a demo path is driven through it; one
+  // without is skipped with a note.
+  const rec2 = path.join(deck, 'output', 'rec-ix')
+  fs.rmSync(rec2, { recursive: true, force: true })
+  const ixOut = require('child_process').execFileSync('node', [path.join(deck, '..', '..', 'motion-tools', 'record.cjs'), html, rec2, '11', '12'], {
+    encoding: 'utf8', env: { ...process.env, HOLD: '300', STEP0: '300', LEAD: '300' },
+  })
+  const f11 = path.join(rec2, 's11.webm')
+  check('record.cjs drives the demo path of a component', fs.existsSync(f11) && fs.statSync(f11).size > 2000 && /slide 11: 0 steps/.test(ixOut), ixOut.trim())
+  check('record.cjs records the steps of a stepped slide whose component has no demo', fs.existsSync(path.join(rec2, 's12.webm')) && /slide 12: interactive component without a demo path, its steps are recorded/.test(ixOut) && /slide 12: 1 steps/.test(ixOut), ixOut.trim())
+  const rec3 = path.join(deck, 'output', 'rec-ix2')
+  fs.rmSync(rec3, { recursive: true, force: true })
+  // a plain slide with a demo-less component is skipped: slide 12 stripped of its step
+  const noStep = fs.readFileSync(html, 'utf8').split('<svg data-marpit-svg').map((c) => (c.includes('data-interactive="counter"') ? c.replace('data-steps="1" data-step="1"', 'data-nosteps') : c)).join('<svg data-marpit-svg')
+  const html2 = path.join(deck, 'output', 'slides-nostep.html')
+  fs.writeFileSync(html2, noStep)
+  const out3 = require('child_process').execFileSync('node', [path.join(deck, '..', '..', 'motion-tools', 'record.cjs'), html2, rec3, '12'], { encoding: 'utf8', env: { ...process.env, HOLD: '300', STEP0: '300', LEAD: '300' } })
+  check('record.cjs skips a slide with a demo-less component and no steps, with a note', !fs.existsSync(path.join(rec3, 's12.webm')) && /slide 12: interactive component without a demo path, not recorded/.test(out3), out3.trim())
+  check('no page errors in the whole run', pageErrors.length === 0, JSON.stringify(pageErrors))
 
   await browser.close()
   console.log(failed ? `${failed} failed` : 'all passed')

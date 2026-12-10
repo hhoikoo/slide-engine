@@ -316,4 +316,4 @@ function applyMotion(result, { printSteps = false } = {}) {
   return result;
 }
 
-module.exports = { applyMotion, maxStep, stepCss };
+module.exports = { applyMotion, maxStep, stepCss, posterFor };

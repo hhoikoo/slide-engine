@@ -91,7 +91,7 @@ Other files hold slides separated by `---`, with no leading `---` in a file. The
 
 ## Motion
 
-Two mechanisms, both in `engine/motion.js`. When to use motion and how it should look is in `docs/motion.md`.
+Three mechanisms: steps and video in `engine/motion.js`, interactive components in `engine/interactive.js`. When to use motion and how it should look is in `docs/motion.md`.
 
 ### Steps
 
@@ -138,9 +138,82 @@ A markdown image whose file is `.mp4`, `.webm` or `.mov` becomes a muted video t
 
 The video is registered in `images/figures/INDEX.md` like any figure. Use a transparent WebM, as `docs/motion.md` explains. Print shows a still: `f05.poster.png` (or `.jpg`) next to the video when it exists, or else the last frame, which the build extracts with ffmpeg into `images/generated/`, keeping the WebM's transparency. `make html` empties `output/media/`, copies the video and its still there (`make html-wl` does the same in `output/media-wl/`), and the deploy skill copies that folder next to `index.html`.
 
+### Interactive components
+
+A slide can hold a live component the viewer drives with the pointer, such as a canvas to drag or a diagram with toggles. It has three parts: markup in the section file, a script file in the deck, and a poster for print.
+
+Markup. The slide takes `<!-- _class: interactive -->`, which gives the theme layout: text in `.ix-text`, the component in `.ix-stage`. The component is any element with `data-interactive="name"`. Leave a blank line before and after every `<div>` that holds markdown.
+
+```html
+<!-- _class: interactive -->
+
+<div class="ix-wrap">
+<div class="ix-text">
+
+## Interactive dial
+
+- Drag the dial to turn it
+
+<div class="ix-controls">
+<div class="ix-group"><button class="ix-btn ix-primary" data-act="align">Align</button></div>
+<div class="ix-seg" role="group" aria-label="Marks"><button data-act="ticks" aria-pressed="true">Ticks</button></div>
+</div>
+
+</div>
+<div class="ix-stage">
+<div data-interactive="dial" data-keys="ArrowLeft ArrowRight" data-poster="images/figures/f05.png" aria-label="A dial with ticks">
+<canvas width="600" height="400" data-drag></canvas>
+</div>
+</div>
+</div>
+<script type="module" src="components/c01.js"></script>
+```
+
+Script. `<script type="module" src="components/c01.js">` with a path relative to the deck folder is replaced at build time by an inline module holding the file's text, unchanged. Markdown never sees the code, so `<`, `>` and `&` need no escaping. The build changes two things in the file: `<!--` becomes `\x3C!--` and `</script` becomes `<\/script`, so the text cannot open an HTML comment or end the script tag. Each means the same in a string, a regex or a template. Name files by number like other deck files. The module runs once the page is parsed, in its own scope, and defines the component with `Interactive.define`:
+
+```js
+Interactive.define('dial', (ctx) => {
+  const canvas = ctx.root.querySelector('canvas')
+  // draw the first frame here: it is what the viewer sees as the slide arrives
+  ctx.drag(canvas, { move(p) { /* p.dx, p.dy in canvas pixels */ } })
+  ctx.frames((t) => { /* runs on every frame, only while the slide is shown */ })
+  return {
+    enter({ dir }) {},                 // the slide became the active one; dir is fwd or back
+    leave() {},                        // the slide was left: stop timers, release resources
+    reset() {},                        // re-entry: back to the start state, before enter
+    demo: [{ drag: { from: [0.3, 0.5], to: [0.7, 0.5], ms: 700 } }],
+  }
+})
+```
+
+The factory runs once for each element with that name, when the page loads, so it draws the start state. Every hook is optional.
+
+- `enter`, `leave`: called when the slide becomes the active one and when it stops being it. `ctx.frames(fn)` makes a frame loop that the engine starts on enter and stops on leave, so a component needs no timer of its own.
+- `reset`: called on each re-entry after the first, just before `enter`, so the first frame the viewer sees is the start state. The first entry needs no reset because the factory already drew it.
+- `dir`: `fwd` or `back`, the way the viewer arrived. The slide also gets `data-motion-dir` with the same value, as stepped slides do.
+- `ctx.token('--color-fg', fallback)` reads a theme token, so a canvas draws in the colours of whichever theme builds it.
+
+Pointer. `ctx.drag(element, { down, move, up, wheel })` makes an element a drag surface. A drag on it never moves the slide: the engine stops the pointer, mouse, touch, click and wheel events there. The slide is scaled to the window, so each handler gets `p.dx` and `p.dy` already converted to the element's own pixels (for a canvas, its `width` and `height` attributes), and `p.x`, `p.y` for the position in the same pixels. Do not rescale by hand.
+
+Keys. Arrow keys, space and the rest move the slide unless the viewer has put focus in a component that asked for the keys. List them in `data-keys` on the component (`data-keys="all"` for every key); the engine makes the component focusable and keeps those keys while focus is inside it. A click outside, or Tab, gives the keys back to the deck. A button keeps its own keys while it has focus, and a click with the pointer releases the button's focus, so the arrows still move the slide after a click. Text fields, selects and editable elements keep their focus. Each element is mounted once, even when its file is listed on several slides. While the viewer has the overview open, no hook runs.
+
+Controls. The theme has a control kit; use it instead of writing control CSS. `.ix-controls` holds `.ix-group` rows of `.ix-btn` buttons (`.ix-primary` for the main action) and `.ix-seg`, a segmented toggle whose buttons set their state in `aria-pressed`. `:focus-visible` rings, hover and disabled states come with them, in both `minimal` and `minimal-dark`. `.ix-info` is a small readout line under the stage. Controls are not printed.
+
+Print. `data-poster` names the still for print and PDF: an image, or a video file whose last frame is extracted, as for a video slide. Path relative to the deck folder. The build puts it into the component, print shows only it and the live parts are hidden. Choose the state the slide should print as, such as the aligned view. A component with no poster prints as it is on screen.
+
+Library. The engine does not bundle a library. A deck that needs one (a 3D or charting library) imports a pinned version in its own component file, with an exact version in the URL:
+
+```js
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
+```
+
+That component then needs the network when the deck is shown. For a deck that must work offline, bundle the library into the single component file ahead of time, because a relative import inside the inlined module does not resolve. A script with a scheme in `src` (a pinned module on a CDN) is left as written.
+
+Demo. `demo` is an optional list of steps that `record.cjs` runs, with real pointer events, to record the slide: `{ wait: ms }`, `{ key: 'ArrowRight' }`, `{ click: selector }` and `{ drag: { target?: selector, from: [fx, fy], to: [fx, fy], ms } }`, the drag points being fractions of the target's box (the first `[data-drag]` element unless `target` names one). A component with no demo makes `record.cjs` skip its slide with a note, unless the slide has steps: then the steps are recorded and only the demo is skipped.
+
 ### Checking motion
 
-`engine/test/steps` is a small test deck of stepped slides, a video and a Mermaid diagram. After a change to the engine, build it and run its check, which steps through the deck in headless Chrome and saves screenshots to `engine/test/steps/output/shots/`:
+`engine/test/steps` is a small test deck of stepped slides, a video, a Mermaid diagram and two interactive components. After a change to the engine, build it and run its check, which steps through the deck in headless Chrome and saves screenshots to `engine/test/steps/output/shots/`:
 
 ```bash
 mise exec node@24.22.2 -- make html DIR=engine/test/steps
@@ -148,9 +221,11 @@ mise exec node@24.22.2 -- node engine/test/steps/check.js
 python3 engine/motion-tools/test_merge_steps.py
 python3 engine/motion-tools/test_lint.py
 engine/motion-tools/regress.sh main /path/to/gallery   # merge every gallery series on main and here; exit 1 when a static part becomes a replaced part
+mise exec node@24.22.2 -- make pdf DIR=engine/test/steps
+uv run --with pymupdf python engine/test/steps/check_pdf.py
 ```
 
-The test deck covers the engine rules: tier delays along a chain of links, a replaced caption, a repainted box, going back, entering a slide backwards or by link without a fade from a stale step, a deck's `--d-extra`, print, video and `record.cjs`. Add a slide to it for each new rule.
+The test deck covers the engine rules: tier delays along a chain of links, a replaced caption, a repainted box, going back, entering a slide backwards or by link without a fade from a stale step, a deck's `--d-extra`, print, video, the interactive lifecycle, drag and keys, the poster in the PDF, and `record.cjs`. Add a slide to it for each new rule.
 
 ## Citations
 
