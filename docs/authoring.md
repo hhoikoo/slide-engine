@@ -126,6 +126,8 @@ The PDF shows every stepped slide at its last step, with transitions and CSS ani
 mise exec node@24.22.2 -- make pdf DIR=presentations/pNNN PRINT_STEPS=1
 ```
 
+A merged step figure goes in `images/figures/` like any figure, with its series `fNNa.svg`, `fNNb.svg` beside it. A text with class `cap` is a step caption: when the next step replaces it in the same place, the new one waits until the old one has left. For an HTML caption (`<p class="cap" data-at="2">`) the theme gives the same default delay.
+
 ### Video
 
 A markdown image whose file is `.mp4`, `.webm` or `.mov` becomes a muted video that plays from the start each time its slide is entered and pauses when the slide is left:
@@ -144,7 +146,10 @@ The video is registered in `images/figures/INDEX.md` like any figure. Use a tran
 mise exec node@24.22.2 -- make html DIR=engine/test/steps
 mise exec node@24.22.2 -- node engine/test/steps/check.js
 python3 engine/motion-tools/test_merge_steps.py
+python3 engine/motion-tools/test_lint.py
 ```
+
+The test deck covers the engine rules: tier delays along a chain of links, a replaced caption, a repainted box, going back, print, video and `record.cjs`. Add a slide to it for each new rule.
 
 ## Citations
 
