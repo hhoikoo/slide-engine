@@ -38,6 +38,8 @@ Cause comes before effect. Within one step, `merge_steps.py` gives each part a t
 2. The parts they point at appear when the line has arrived (tier 1).
 3. A link that leaves a part added in this step draws after that part appears (tier 2), the part it points at follows (tier 3), and so on for a chain of any length.
 
+The lowest tier of a step is 0: if the step's first part is new, it appears at once and its link draws after it. A part that a link points at and that repaints an old one leaves its old copy after the new one has faded in (`--to`, the new part's tier).
+
 A part that no link points at waits for the step's links as one tier. A part is never shown before its incoming connector has landed, and a label or value is never shown before what it names.
 
 A replacement waits for what it replaces. The old part leaves in `--m-exit`, and a part that arrives over it (a new caption, a new value in the same place) starts after that. Two captions never overlap. A connector that a step removes leaves in the same short time, so none points at a part that is already empty.
@@ -56,7 +58,7 @@ Draw the steps as a series, `fNNa.svg`, `fNNb.svg` and so on, each the whole fig
 python3 engine/motion-tools/merge_steps.py images/figures/fNN.svg images/figures/fNN?.svg
 ```
 
-It marks each element with the step it first appears in (`data-at`), the step it is replaced in (`data-until`), its order in reading direction (`--i`, `--j`), adds `draw` to the class of each solid connector and gives it `pathLength="1"`, and sets the tier of the order above (`data-tier`, and `--t`, which the theme turns into a delay). An element that leaves and comes back is kept once for each stay. A replacement over a replaced part carries `data-wait`; a repainted part leaves a `data-hold` copy underneath. A dashed connector orders as a link but fades, since its dash pattern cannot also draw it. The motion rules then draw each connector on the step that adds it and show it drawn on later steps. On a slide with class `stagger`, the elements of each merged group arrive one by one in reading order instead of as one group; other `data-at` elements on the slide step as usual. These rules work for any number of steps: the engine writes the ones that need a selector per step for as many steps as the deck uses, and the theme holds the rest. To change one delay, set `--d` on a step selector, for example `section.f22[data-step="2"] .card[data-tier] { --d: 0s; }`; the tier rules are low in specificity, so no `!important` is needed.
+It marks each element with the step it first appears in (`data-at`), the step it is replaced in (`data-until`), its order in reading direction (`--i`, `--j`), adds `draw` to the class of each solid connector and gives it `pathLength="1"`, and sets the tier of the order above (`data-tier`, and `--t`, which the theme turns into a delay; the engine also reads `data-tier` when `--t` is missing, so a figure merged by an older script keeps its order). An element that leaves and comes back is kept once for each stay. A replacement over a replaced part carries `data-wait`; a repainted part leaves a `data-hold` copy underneath. A dashed connector orders as a link but fades, since its dash pattern cannot also draw it. The motion rules then draw each connector on the step that adds it and show it drawn on later steps. On a slide with class `stagger`, the elements of each merged group arrive one by one in reading order instead of as one group; other `data-at` elements on the slide step as usual. These rules work for any number of steps: the engine writes the ones that need a selector per step for as many steps as the deck uses, and the theme holds the rest. To change one delay, set `--d` on a step selector, for example `section.f22[data-step="2"] .card[data-tier] { --d: 0s; }`; the tier rules are low in specificity, so no `!important` is needed.
 
 A move cannot come from a diff: the series only says where things end. When the same text leaves one place and arrives at another in one step, `merge_steps.py` warns on stderr, puts `data-move` on both groups and prints a CSS stub with the keyframes and the offset. Treat the warning as a prompt to write the move, or to confirm that the crossfade is meant. Write it by hand in the deck's `<style>`, keyed on the step that makes it, as an animation from the old position to the new one. Draw the element at its end position, so its own style is the end state. For example (illustrative), the job at the head of a queue holds, then slides left into the worker box:
 
@@ -84,7 +86,7 @@ The Manim house style, helpers and render wrapper come with the `diagram` plugin
 - Labels never sit on background marks: pass every label the scene will show to `Math.clear_under(field, ...)` before the first frame.
 - Leave room between points the argument separates. If two labelled points can come within about 60 px, choose other values.
 - Run times: one change takes at most 1.6 s. A continuous sweep that the argument needs (a probe along a curve) may run longer, marked `# lint: long` on its line, and is never longer than 6 s.
-- Everything is on screen from the start or fades in: `self.add` after the first `self.play` makes an object pop in.
+- Everything is on screen from the start or fades in: `self.add` after the first `self.play` makes an object pop in. A `ValueTracker` and the object that `S.redraw_fade` returns are not drawn, so adding them is fine; mark any other deliberate add `# lint: ok` on its line.
 - The scene ends on the finished figure, never on a fade out: the last frame is the poster and the print still, and it must show every named object, apart from the others.
 - Use the one accent colour of the SVG steps (the theme's mark colour) for what is being named, and the same neutral greys. A scene never brings its own highlight colour.
 - Axis labels, exponents and indices are real superscripts and subscripts, not a caret or an underscore in the text.
@@ -124,7 +126,7 @@ engine/motion-tools/every_frame.sh fNN.webm 2.0 3.4 900:320:1200:820 check.png  
 python3 engine/motion-tools/lint.py presentations/pNNN/theme.css path/to/scene.py path/to/fNN.poster.png
 ```
 
-`record.cjs` records every slide unless you name some, and each file begins as the slide is entered and holds step 0 before the first key press, so a video's opening move and the first state are in it. The page navigation bar is hidden, so nothing waits for it. A video slide is recorded for the video's length. Tiles in a strip are large enough to judge overlap; cut a long recording into several strips with the `from` and `to` arguments.
+`record.cjs` records every slide unless you name some, and each file begins as the slide is entered and holds step 0 before the first key press, so a video's opening move and the first state are in it. The page navigation bar is hidden, so nothing waits for it. A video slide is recorded for the video's length. Tiles in a strip are large enough to judge overlap; a strip covers the first 30 seconds unless `from` and `to` say otherwise, so cut a longer recording into several strips with those arguments. `record.cjs` prints the second at which the slide became the active one; `LEAD` sets how long the neighbour slide shows before it (250 ms).
 
 Check every stepped slide and every video, not a sample. In each strip, check that:
 
@@ -136,7 +138,7 @@ Check every stepped slide and every video, not a sample. In each strip, check th
 
 Check the poster and the last frame as a separate step. They are what print, overview pages and a paused video show. Look at `fNN.poster.png` or the last frame of the recording: every named object is there, none overlaps another, and the figure is not blank.
 
-`lint.py` flags overshoot easings, loops, scale entrances, rotation, durations over 1.6 s, and in Manim scenes text writing, attention effects, `run_time` over 1.6 s, `self.add` after the first play, and a last play that fades out. Given a poster PNG it flags one that is nearly empty. Static checks do not replace looking at the frames.
+`lint.py` flags overshoot easings, loops, scale entrances, rotation, durations over 1.6 s, and in Manim scenes text writing, attention effects, `run_time` over 1.6 s, `self.add` after the first play, and a last play that fades out everything drawn (fading a helper while the result stays passes; `# lint: ok` marks a deliberate fade). Given a poster PNG it flags one that is nearly empty. Static checks do not replace looking at the frames.
 
 ## Do and avoid
 

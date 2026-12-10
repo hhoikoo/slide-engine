@@ -15,14 +15,17 @@
   <rect style="--j:1" x="460" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
   <text style="--j:6" x="530" y="110" fill="#fff" font-size="24" text-anchor="middle">C</text>
 </g>
-<g class="st obj" data-at="0" data-until="1" data-tier="0" data-hold="1" style="--i:0;--t:0">
+<g class="st link" data-at="1" data-tier="4" style="--i:5;--t:4">
+  <path style="--j:7" class="draw" pathLength="1" d="M600 100 L700 100" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="0" data-until="1" data-tier="0" data-hold="1" style="--i:0;--t:0;--to:5">
   <rect style="--j:1" x="700" y="60" width="140" height="80" rx="10" fill="#555"/>
 </g>
-<g class="st obj" data-at="1" data-tier="0" style="--i:2;--t:0">
+<g class="st obj" data-at="1" data-tier="5" style="--i:2;--t:5">
   <rect style="--j:2" x="700" y="60" width="140" height="80" rx="10" fill="#c97b2a"/>
 </g>
-<g class="st obj" data-at="1" data-tier="1" data-wait="1" style="--i:5;--t:1">
-  <text style="--j:7" class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Chain</text>
+<g class="st obj" data-at="1" data-tier="1" data-wait="1" style="--i:6;--t:1">
+  <text style="--j:8" class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Chain</text>
 </g>
 <g class="st obj" data-at="0" data-until="1" data-tier="0" style="--i:1;--t:0">
   <text style="--j:3" class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Start</text>

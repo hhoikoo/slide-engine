@@ -152,6 +152,21 @@ def main():
     root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), label(60, 100, "35"), label(160, 100, "36")]])
     check("no move, no warning", "move?" not in err and out.strip().startswith("/*") is False)
 
+    # a step whose first part is new starts at tier 0, not behind a link that is not there
+    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
+    got = sorted(g.get("data-tier") for g in groups(root))
+    check("a new source box is tier 0", got == ["0", "1", "2"], str(got))
+    check("the link from a new box is tier 1", group_with(root, "path", d="M140 150 L200 150").get("data-tier") == "1")
+
+    # a repainted box that a link points at: the old copy leaves after the new copy's tier
+    root, _, _ = merge([[rect(20, 20), rect(300, 20, "#555555")], [rect(20, 20), arrow(140, 50, 300, 50), rect(300, 20, "#c97b2a")]])
+    gs = groups(root)
+    old = [g for g in gs if g.get("data-hold")][0]
+    new = [g for g in gs if g.get("data-at") == "1" and g.get("data-hold") is None and g.find(NS + "rect") is not None][0]
+    check("the repainted box waits for its link", new.get("data-tier") == "1", str(new.attrib))
+    check("the old copy carries the exit tier of the new one", "--to:1" in old.get("style"), old.get("style"))
+    check("a held copy without a link has exit tier 0", "--to:0" in group_with(merge([[rect(20, 20, "#555555")], [rect(20, 20, "#0b62b0")]])[0], "rect", fill="#555555").get("style"))
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 

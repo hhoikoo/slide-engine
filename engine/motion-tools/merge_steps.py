@@ -19,6 +19,8 @@ element with the step it appears in:
   data-hold="1"    an element that a same-shape element repaints: it stays
                    until the new one has faded in on top, so the change
                    reads as a colour transition, not a dip
+  style="--to:n"   on a held element: the tier of the element that repaints
+                   it, so it leaves after that one has arrived
   data-move="n"    the group holds a text that leaves one place and arrives
                    at another: a move, which only CSS keyframes can show
 
@@ -31,7 +33,9 @@ Tiers follow the graph of one step. A connector that starts in a part
 added in this step waits for that part; a part that a connector ends in
 waits for the connector. The tier of each is one more than the tier of
 the one it waits for, so a chain of any length arrives in order. A part
-with no connector to it waits for the step's connectors, as one tier.
+with no connector to it waits for the step's connectors, as one tier. The
+lowest tier of a step is 0, so the first part never waits for a link that
+is not there.
 
 A move cannot come from a diff, so the script warns on stderr when a text
 leaves one place and the same text arrives at another, and prints a CSS
@@ -267,12 +271,13 @@ def text_of(ln):
 
 
 class Row:
-    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep")
+    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep", "pair")
 
     def __init__(self, line, at, until=None):
         self.line, self.at, self.until = line, at, until
         self.hold = self.wait = self.rep = False
         self.move = None
+        self.pair = None  # on a held old part: the new part that repaints it
 
 
 def main(out, files):
@@ -342,6 +347,7 @@ def main(out, files):
                     rows.remove(old)
                     rows.insert(rows.index(new), old)
                     new.rep = True
+                    old.pair = new
                     break
         # a different thing in the same place waits for the old one to go
         olds = [r for r in leaving if not r.hold]
@@ -385,7 +391,7 @@ def main(out, files):
             i += 1
             continue
         j = i
-        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep:
+        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair:
             j += 1
         run = []
         for r in rows[i:j]:
@@ -439,6 +445,18 @@ def main(out, files):
                     changed = True
             if not changed:
                 break
+        # the lowest tier of a step is 0: nothing waits for a link that is not there
+        low = min((tier[id(g)] for g in mine), default=0)
+        for g in mine:
+            tier[id(g)] -= low
+
+    # a held old part leaves when the part that repaints it has faded in, so
+    # it follows that part's tier, not its own
+    exit_tier = {}
+    for g in groups:
+        pair = g[1][0].pair
+        if g[0] != "static" and pair is not None:
+            exit_tier[id(g)] = next(tier[id(h)] for h in groups if h[0] != "static" and any(r is pair for r in h[1]))
 
     out_lines = list(head)
     for g in groups:
@@ -453,7 +471,8 @@ def main(out, files):
         extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (f' data-move="{move}"' if move else "")
         # CSS turns --t into a delay (tier times --m-after-link), so a deck
         # can override it per step without !important.
-        out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}">')
+        to = f";--to:{exit_tier[id(g)]}" if id(g) in exit_tier else ""
+        out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}{to}">')
         for r in run:
             l = r.line
             if is_connector(l):

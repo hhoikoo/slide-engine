@@ -126,7 +126,7 @@ The PDF shows every stepped slide at its last step, with transitions and CSS ani
 mise exec node@24.22.2 -- make pdf DIR=presentations/pNNN PRINT_STEPS=1
 ```
 
-A merged step figure goes in `images/figures/` like any figure, with its series `fNNa.svg`, `fNNb.svg` beside it. A text with class `cap` is a step caption: when the next step replaces it in the same place, the new one waits until the old one has left. For an HTML caption (`<p class="cap" data-at="2">`) the theme gives the same default delay.
+A merged step figure goes in `images/figures/` like any figure, with its series `fNNa.svg`, `fNNb.svg` beside it. When a step puts a new part where an old one was (their boxes overlap by more than 30 percent), `merge_steps.py` marks the new part to wait until the old one has left; the class of the text does not matter. An HTML caption (`<p class="cap" data-at="2">`) is not merged, so the theme gives a `cap` element that default delay.
 
 ### Video
 

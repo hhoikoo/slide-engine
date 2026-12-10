@@ -6,9 +6,13 @@ files (.py) and posters (.png). Prints one line per finding and exits 1
 if any. For a Manim scene it also flags:
 - run_time above 1.6 s (a continuous sweep that the argument needs may
   say so with a "# lint: long" comment on the line);
-- self.add after the first self.play in construct: the object pops in;
-- a last self.play that fades things out: the last frame, which is the
-  poster and the print still, would be empty or bare.
+- self.add after the first self.play in construct: the object pops in
+  (a ValueTracker and the object S.redraw_fade returns are not drawn, so
+  they pass);
+- a last self.play that fades out everything drawn: the last frame, which is
+  the poster and the print still, would be empty. Fading a helper while
+  other objects stay on screen passes.
+A line that says "# lint: ok" is exempt from the two rules above.
 A poster is flagged when almost nothing in it is drawn.
 """
 import re
@@ -53,14 +57,25 @@ def scene_findings(path, src):
             if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent:
                 end = j
                 break
-        played, last_play = False, None
+        body_src = "\n".join(lines[start:end])
+        # objects that are not drawn: a ValueTracker, and the redrawn object that
+        # S.redraw_fade returns, which the skill adds before it plays its animation
+        quiet = set(re.findall(r"^\s*(\w+)\s*=\s*(?:\w+\.)?ValueTracker\(", body_src, re.M))
+        quiet |= set(re.findall(r"^\s*(\w+)\s*,\s*\w+\s*=\s*[\w.]*redraw_fade\(", body_src, re.M))
+        assigned = set(re.findall(r"^\s*(\w+)\s*=", body_src, re.M)) - quiet
+        played, last_play, seen_names = False, None, set()
         for j in range(start, end):
             ln = lines[j]
             if re.search(r"self\.play\(", ln):
                 played = True
                 last_play = j
-            elif played and re.search(r"self\.add\(", ln):
-                out.append((j + 1, "self.add after the first self.play: the object pops in; fade it in"))
+            elif played and re.search(r"self\.add\(", ln) and "lint: ok" not in ln:
+                m = re.search(r"self\.add\((.*)\)", ln)
+                args = set(re.findall(r"[A-Za-z_]\w*", m.group(1))) if m else set()
+                if not (args and args <= quiet):
+                    out.append((j + 1, "self.add after the first self.play: the object pops in; fade it in (mark a deliberate add with # lint: ok)"))
+            if re.search(r"self\.(play|add)\(", ln):
+                seen_names |= set(re.findall(r"[A-Za-z_]\w*", ln)) & assigned
         if last_play is not None:
             call, depth = [], 0
             for j in range(last_play, end):
@@ -68,8 +83,19 @@ def scene_findings(path, src):
                 depth += lines[j].count("(") - lines[j].count(")")
                 if depth <= 0:
                     break
-            if re.search(r"fade_out|FadeOut", " ".join(call)):
-                out.append((last_play + 1, "the last play fades out: the last frame is the poster and the print still, keep the result on screen"))
+            text = " ".join(call)
+            faded = set()
+            for fm in re.finditer(r"(?:fade_out|FadeOut)\(", text):
+                d, k = 1, fm.end()
+                while k < len(text) and d:
+                    d += (text[k] == "(") - (text[k] == ")")
+                    k += 1
+                faded |= set(re.findall(r"[A-Za-z_]\w*", text[fm.end():k]))
+            # the last frame is empty only when everything drawn fades out; a
+            # helper that fades while the result stays on screen is fine
+            everything = "self.mobjects" in text or not (seen_names - faded)
+            if re.search(r"fade_out|FadeOut", text) and everything and "lint: ok" not in text:
+                out.append((last_play + 1, "the last play fades out: the last frame is the poster and the print still, keep the result on screen (mark a deliberate fade with # lint: ok)"))
     return out
 
 

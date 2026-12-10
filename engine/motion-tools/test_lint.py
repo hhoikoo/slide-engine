@@ -44,6 +44,12 @@ check("a scene that ends fading out is flagged", "the last play fades out" in ou
 check("a clean scene passes", lint(os.path.join(FIX, "ok.py"))[0] == 0)
 check("self.add before the first play is allowed", "ok.py" not in out)
 
+rc, out = lint(os.path.join(FIX, "fine.py"))
+check("a ValueTracker and the redraw_fade object may be added after a play", rc == 0, out)
+check("fading a helper while the result stays is not flagged", "fades out" not in out, out)
+rc, out = lint(os.path.join(FIX, "marked.py"))
+check("# lint: ok exempts a self.add and a closing fade", rc == 0, out)
+
 d = tempfile.mkdtemp()
 png(os.path.join(d, "empty.png"), 40, 20, 0)
 png(os.path.join(d, "full.png"), 40, 20, 10)

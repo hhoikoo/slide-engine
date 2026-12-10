@@ -5,9 +5,10 @@
 // the wanted slide, so it holds the entry (a video's first moments, the
 // slide's first state) and step 0 before the first key press. The page
 // navigation bar is hidden by a style, so no wait for it is needed.
-// Each slide prints the second at which it was entered in its file.
+// Each slide prints the second at which it became the active slide in its
+// file, measured in the page from the start of the recording.
 // Env: HOLD ms after each key press (default 2600), STEP0 ms on step 0
-// (default 1200).
+// (default 1200), LEAD ms of the neighbour slide before the entry (default 250).
 const fs = require("fs");
 const path = require("path");
 const puppeteer = require("puppeteer");
@@ -15,6 +16,7 @@ const [html, out, ...only] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const HOLD = +process.env.HOLD || 2600;
 const STEP0 = +process.env.STEP0 || 1200;
+const LEAD = +process.env.LEAD || 250;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const url = "file://" + path.resolve(html);
@@ -33,9 +35,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(500);
     const rec = await p.screencast({ path: path.join(out, `s${String(i + 1).padStart(2, "0")}.webm`) });
     const t0 = Date.now();
-    await sleep(250);
-    const entered = (Date.now() - t0) / 1000;
+    await sleep(LEAD);
     await p.evaluate((n) => { location.hash = "#" + n; }, i + 1);
+    // the slide counts as entered when it is the active one, not when we asked
+    await p.waitForFunction((n) => {
+      const all = [...document.querySelectorAll("svg[data-marpit-svg]")];
+      return all.indexOf(document.querySelector("svg.bespoke-marp-active")) === n;
+    }, { polling: "raf" }, i);
+    const entered = (Date.now() - t0) / 1000;
     await sleep(STEP0);
     // a slide with a video: record the whole video plus a second of hold
     const vid = await p.evaluate((n) => {
