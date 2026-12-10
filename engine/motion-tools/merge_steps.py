@@ -293,7 +293,7 @@ def text_of(ln):
     return t or None
 
 
-def objects_of(items):
+def objects_of(items, canvas_area=None):
     """Objects of one step: a box with the texts inside it.
 
     Returns {line key: (index, identity)}. The identity of an object is the
@@ -301,7 +301,8 @@ def objects_of(items):
     holds two or more (a name and a value), so an object is told from another by
     what it says, not by where it sits, while a value that changes under the same
     name leaves it the same object. A text belongs to the smallest box that holds
-    its anchor point. A box with one text and no data-key is no object: its text
+    its anchor point. A background, a panel as big as the canvas or one that holds
+    other boxes is no object. A box with one text and no data-key is no object: its text
     swaps in place, and a text that changes place is a move of that text.
     """
     boxes = []
@@ -310,6 +311,12 @@ def objects_of(items):
             b = bbox(ln)
             if b:
                 boxes.append((i, b, (b[2] - b[0]) * (b[3] - b[1])))
+    # a background or a panel is not an object: it is as big as the canvas, or holds other boxes
+    def panel(bx):
+        if canvas_area and bx[2] >= 0.4 * canvas_area:
+            return True
+        return any(o is not bx and bx[1][0] <= o[1][0] and bx[1][1] <= o[1][1] and o[1][2] <= bx[1][2] and o[1][3] <= bx[1][3] for o in boxes)
+    boxes = [bx for bx in boxes if not panel(bx)]
     inside_of = {}
     for i, ln in enumerate(items):
         if not ln.strip().startswith("<text"):
@@ -348,26 +355,34 @@ def main(out, files):
     steps = [body(lines_of(f)) for f in files]
     n = len(steps)
     head, last, tail = steps[-1]
-    objinfo = [objects_of(items) for _, items, _ in steps]
+    def canvas_area(head):
+        m = re.search(rf'viewBox="\s*{NUM}[ ,]+{NUM}[ ,]+({NUM})[ ,]+({NUM})', " ".join(head))
+        return float(m.group(1)) * float(m.group(2)) if m else None
 
-    def ekey(s, ln):
-        """A line's identity in step s: the line, and the object it belongs to there. The
-        same box line under another object is another element, so a box that stays in
-        place while the thing it holds changes is replaced with it, not shared."""
-        got = objinfo[s].get(key(ln))
-        return key(ln) + ("\x00" + got[1] if got else "")
+    objinfo = [objects_of(items, canvas_area(h)) for h, items, _ in steps]
+    keysets = [set(key(l) for l in items) for _, items, _ in steps]
+    last_keys = [key(l) for l in last]
 
-    keysets = [set(ekey(s, l) for l in items) for s, (_, items, _) in enumerate(steps)]
-    last_keys = [ekey(n - 1, l) for l in last]
+    def name_at(s, k):
+        got = objinfo[s].get(k)
+        return got[1] if got else None
 
     # stays of an element: maximal runs of steps it is present in; the run
-    # that reaches the last step is the element itself, earlier runs are ghosts
+    # that reaches the last step is the element itself, earlier runs are ghosts.
+    # A line that stays in place stays the same element, unless both steps name
+    # the object it belongs to and the names differ: then it is another thing.
     def runs_of(k):
         out_runs, start = [], None
         for s in range(n):
-            if k in keysets[s] and start is None:
+            here = k in keysets[s]
+            if start is not None and here:
+                a, b = name_at(s - 1, k), name_at(s, k)
+                if a and b and a != b:
+                    out_runs.append((start, s))
+                    start = s
+            if here and start is None:
                 start = s
-            if k not in keysets[s] and start is not None:
+            if not here and start is not None:
                 out_runs.append((start, s))
                 start = None
         if start is not None:
@@ -378,7 +393,7 @@ def main(out, files):
     seen_runs = set()
     for s, (_, items, _) in enumerate(steps):
         for idx, ln in enumerate(items):
-            k = ekey(s, ln)
+            k = key(ln)
             for a, b in runs_of(k):
                 if a != s or b is None or (k, a) in seen_runs:
                     continue
@@ -388,8 +403,8 @@ def main(out, files):
                 else:
                     anchor = len(last)  # next line after it that survives to the end
                     for nxt in items[idx + 1:]:
-                        if ekey(s, nxt) in last_keys:
-                            anchor = last_keys.index(ekey(s, nxt))
+                        if key(nxt) in last_keys:
+                            anchor = last_keys.index(key(nxt))
                             break
                 ghosts.append((anchor, ln, a, b))
 
@@ -397,7 +412,7 @@ def main(out, files):
     for i, ln in enumerate(last):
         for g in [g for g in ghosts if g[0] == i]:
             rows.append(Row(g[1], g[2], g[3]))
-        k = ekey(n - 1, ln)
+        k = key(ln)
         final_start = [a for a, b in runs_of(k) if b is None][0]
         rows.append(Row(ln, final_start, None))
     for g in [g for g in ghosts if g[0] == len(last)]:
@@ -583,7 +598,7 @@ def main(out, files):
         # copy leaves after the part that repaints it has arrived, deck delay included
         if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
             to += f";--to-extra:{dval(r0.pair):g}s"
-        elif not r0.hold and dval(r0) is not None:
+        if dval(r0) is not None:
             to += f";--d-extra:{dval(r0):g}s"
         out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}{to}">')
         for r in run:

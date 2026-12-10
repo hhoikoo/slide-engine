@@ -202,6 +202,22 @@ def main():
     root, out, err = merge([[rect(20, 20), t1], [rect(20, 20), t2]])
     check("a move by transform is a move", "move?" in err and "translate(-200px, 0px)" in out, err + out)
 
+    # a panel that gains a text stays one static element
+    panel = '<rect x="20" y="20" width="500" height="300" fill="#f5f4f2"/>'
+    ptext = lambda x, t: f'<text x="{x}" y="60" font-size="20">{t}</text>'
+    root, out, err = merge([[panel, ptext(40, "one"), ptext(140, "two")], [panel, ptext(40, "one"), ptext(140, "two"), ptext(240, "three")]])
+    check("a box that gains a text stays static", group_with(root, "rect", x="20") is None, str([g.attrib for g in groups(root)]))
+    root, out, err = merge([[panel, ptext(40, "one"), ptext(140, "two")], [panel, ptext(140, "two")]])
+    check("a box that loses its first text stays static", group_with(root, "rect", x="20") is None, str([g.attrib for g in groups(root)]))
+    # a canvas-sized background never becomes an object
+    bg = '<rect x="0" y="0" width="600" height="200" fill="#ffffff"/>'
+    root, out, err = merge([[bg, ptext(40, "one"), ptext(140, "two")], [bg, ptext(40, "uno"), ptext(140, "two")]])
+    check("a background stays static", group_with(root, "rect", width="600") is None, str([g.attrib for g in groups(root)]))
+    # a held copy with its own data-d keeps it
+    root, out, err = merge([['<rect data-d="1.3" x="20" y="20" width="120" height="60" fill="#555555"/>'], [late]])
+    old = [g for g in groups(root) if g.get("data-hold")][0]
+    check("a held copy carries its own --d-extra and the other's --to-extra", "--d-extra:1.3s" in old.get("style") and "--to-extra:2s" in old.get("style"), old.get("style"))
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))
