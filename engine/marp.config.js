@@ -6,6 +6,7 @@ const crypto = require("crypto");
 const cjkFriendlyMod = require("markdown-it-cjk-friendly");
 const cjkFriendly = cjkFriendlyMod.default || cjkFriendlyMod;
 const { applyMotion } = require("./motion");
+const { applyInteractive } = require("./interactive");
 
 // Marp CLI engine extension
 //
@@ -31,7 +32,10 @@ const { applyMotion } = require("./motion");
 //
 // 5. Motion (engine/motion.js): data-at steps and video embedding.
 //
-// 6. Theme asset inlining (HTML post-processing):
+// 6. Interactive slides (engine/interactive.js): component scripts inlined
+//    verbatim, print posters, the lifecycle runtime.
+//
+// 7. Theme asset inlining (HTML post-processing):
 //    CSS url() referenced theme images are injected by Marp CLI after engine render,
 //    so scripts/marp-postprocess.js post-processes the final HTML file.
 //    Automatically called after build in the Makefile html target.
@@ -491,6 +495,7 @@ module.exports = {
       applyMotion(result, {
         printSteps: process.env.MOTION_PRINT_STEPS === "1" && process.argv.includes("--pdf"),
       });
+      applyInteractive(result, { srcDir });
       result.html = injectAutoScaleScript(result.html);
       return result;
     };

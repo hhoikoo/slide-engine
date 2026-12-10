@@ -7,6 +7,10 @@
 // navigation bar is hidden by a style, so no wait for it is needed.
 // Each slide prints the second at which it became the active slide in its
 // file, measured in the page from the start of the recording.
+// A slide with an interactive component (engine/interactive.js) is recorded
+// by driving the demo path the component declares (hooks.demo): waits,
+// pointer drags, clicks and key presses, run with real pointer events. A
+// component without a demo path is skipped with a note.
 // Each step is held for at least HOLD ms and then until every finite
 // transition and animation in the slide has finished (settle.cjs), plus
 // MARGIN ms, so a step whose last part starts late is not cut off. CAP ms
@@ -26,6 +30,30 @@ const LEAD = +process.env.LEAD || 250;
 const MARGIN = +process.env.MARGIN || 400;
 const CAP = +process.env.CAP || 10000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// One demo step: { wait: ms } | { key: name } | { click: selector } |
+// { drag: { target?: selector, from: [fx, fy], to: [fx, fy], ms } } with the
+// points as fractions of the target's box on screen.
+async function runDemo(p, n, steps) {
+  for (const st of steps) {
+    if (st.wait) await sleep(st.wait);
+    else if (st.key) await p.keyboard.press(st.key);
+    else if (st.click) {
+      const r = await p.evaluate((i, sel) => window.Interactive.rectOf(i, sel), n, st.click);
+      if (r) await p.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
+    } else if (st.drag) {
+      const d = st.drag;
+      const r = await p.evaluate((i, sel) => window.Interactive.rectOf(i, sel), n, d.target || null);
+      if (!r) continue;
+      const at = (t) => [r.x + r.w * (d.from[0] + (d.to[0] - d.from[0]) * t), r.y + r.h * (d.from[1] + (d.to[1] - d.from[1]) * t)];
+      await p.mouse.move(...at(0));
+      await p.mouse.down();
+      const frames = Math.max(2, Math.round((d.ms || 600) / 16));
+      for (let f = 1; f <= frames; f++) { await p.mouse.move(...at(f / frames)); await sleep(16); }
+      await p.mouse.up();
+    }
+  }
+}
 (async () => {
   const url = "file://" + path.resolve(html);
   const b = await puppeteer.launch({ headless: "shell", args: ["--allow-file-access-from-files", "--autoplay-policy=no-user-gesture-required"] });
@@ -37,6 +65,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const steps = await p.evaluate(() => [...document.querySelectorAll("svg[data-marpit-svg] > foreignObject > section")].map(s => +(s.getAttribute("data-steps") || 0)));
   for (let i = 0; i < steps.length; i++) {
     if (only.length && !only.includes(String(i + 1))) continue;
+    const plan = await p.evaluate((n) => (window.Interactive ? window.Interactive.demoPlan(n) : null), i);
+    if (plan && !plan.steps) {
+      console.log(`slide ${i + 1}: interactive component without a demo path, not recorded (declare hooks.demo)`);
+      continue;
+    }
     // stand on the neighbour so the screencast can see the entry
     const neighbour = i === 0 ? 2 : i;
     await p.evaluate((n) => { location.hash = "#" + n; }, neighbour);
@@ -60,6 +93,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }, i);
     if (vid) await sleep(vid * 1000 + 1000);
     const held = [];
+    if (plan) await runDemo(p, i, plan.steps);
     for (let k = 0; k < steps[i]; k++) {
       await p.keyboard.press("ArrowRight");
       const waited = await waitSettled(p, i, { margin: MARGIN, cap: CAP });
