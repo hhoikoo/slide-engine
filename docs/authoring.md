@@ -134,7 +134,7 @@ A markdown image whose file is `.mp4`, `.webm` or `.mov` becomes a muted video t
 ![Request path, animated](images/figures/f05.webm)
 ```
 
-The video is registered in `images/figures/INDEX.md` like any figure. Use a transparent WebM, as `docs/motion.md` explains. Print shows a still: `f05.poster.png` (or `.jpg`) next to the video when it exists, or else the last frame, which the build extracts with ffmpeg into `images/generated/`, keeping the WebM's transparency. `make html` empties `output/media/`, copies the video and its still there, and the deploy skill copies that folder next to `index.html`.
+The video is registered in `images/figures/INDEX.md` like any figure. Use a transparent WebM, as `docs/motion.md` explains. Print shows a still: `f05.poster.png` (or `.jpg`) next to the video when it exists, or else the last frame, which the build extracts with ffmpeg into `images/generated/`, keeping the WebM's transparency. `make html` empties `output/media/`, copies the video and its still there (`make html-wl` does the same in `output/media-wl/`), and the deploy skill copies that folder next to `index.html`.
 
 ### Checking motion
 

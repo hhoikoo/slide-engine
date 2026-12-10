@@ -238,8 +238,11 @@ const RUNTIME = `<script>
       var active = !!slide && slide.classList.contains('bespoke-marp-active');
       var prev = Number(s.getAttribute('data-step'));
       var dir = s.getAttribute('data-motion-dir');
-      if (n !== prev) dir = n < prev ? 'back' : 'fwd';
+      // Back only when the step goes down on the slide being shown, or the
+      // slide is entered past step 0. Initial load and forward entry are forward.
+      if (n !== prev) dir = n < prev && s._motionActive ? 'back' : 'fwd';
       if (active && !s._motionActive && n > 0) dir = 'back';
+      if (!dir) dir = 'fwd';
       s._motionActive = active;
       if (dir && s.getAttribute('data-motion-dir') !== dir) s.setAttribute('data-motion-dir', dir);
       if (prev !== n) s.setAttribute('data-step', String(n));

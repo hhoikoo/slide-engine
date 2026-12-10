@@ -210,7 +210,10 @@ def main(out, files):
         for r in run:
             l = r[0]
             if is_connector(l):
-                if "pathLength=" not in l:
+                # The draw CSS assumes a path length of 1.
+                if "pathLength=" in l:
+                    l = re.sub(r'\spathLength="[^"]*"', ' pathLength="1"', l, count=1)
+                else:
                     l = add_attrs(l, ' pathLength="1"')
                 l = add_class(l, "draw")
             l = add_attrs(l, f' style="--j:{order.get(id(r), 0)}"') if 'style="' not in l else l

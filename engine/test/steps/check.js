@@ -65,6 +65,11 @@ async function state(page) {
     const [id, step, shown] = expected[i]
     check(`forward press ${i}`, s.id === id && s.step === step && s.shown === shown, JSON.stringify(s))
     await page.screenshot({ path: path.join(shots, `fwd-${String(i).padStart(2, '0')}-s${s.id}-step${s.step}.png`) })
+    // Forward entry at step 0, and every forward step, is not "back".
+    if (s.step !== null) {
+      const dir = await page.evaluate(() => document.querySelector('svg.bespoke-marp-active section').dataset.motionDir || '')
+      check(`forward press ${i} is not back`, dir !== 'back', dir)
+    }
   }
 
   // The move keyed on data-step="3" took effect.

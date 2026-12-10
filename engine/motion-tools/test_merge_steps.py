@@ -24,6 +24,7 @@ B = A[:-1] + [
     '<path class="flow" d="M140 90 L300 90" fill="none" stroke="#ddd"/>',
     '<line class="flow thin" pathLength="1" x1="140" y1="110" x2="300" y2="110" stroke="#ddd"/>',
     '<path d="M140 70 L300 70" fill="none" stroke="#ddd"/>',
+    '<path pathLength="100" d="M140 150 L300 150" fill="none" stroke="#ddd"/>',
     '<rect x="300" y="50" width="120" height="80" fill="#3b6e8f"/>',
     "</svg>",
 ]
@@ -54,8 +55,8 @@ def main():
         check("output parses as XML", True)
         links = [e for e in root.iter() if e.tag in (NS + "path", NS + "line")]
         classes = sorted(e.get("class") for e in links)
-        check("draw joins existing classes", classes == ["draw", "flow draw", "flow thin draw"], str(classes))
-        check("one pathLength each", all(e.get("pathLength") == "1" for e in links))
+        check("draw joins existing classes", classes == ["draw", "draw", "flow draw", "flow thin draw"], str(classes))
+        check("one pathLength each, overwritten to 1", all(e.get("pathLength") == "1" for e in links) and len(links) == 4)
         check("no repeated class attribute", all(l.count(' class="') <= 1 for l in text.splitlines()))
 
     print(f"{failed} failed" if failed else "all passed")
