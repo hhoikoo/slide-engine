@@ -67,8 +67,11 @@ async function runDemo(p, n, steps) {
     if (only.length && !only.includes(String(i + 1))) continue;
     const plan = await p.evaluate((n) => (window.Interactive ? window.Interactive.demoPlan(n) : null), i);
     if (plan && !plan.steps) {
-      console.log(`slide ${i + 1}: interactive component without a demo path, not recorded (declare hooks.demo)`);
-      continue;
+      if (!steps[i]) {
+        console.log(`slide ${i + 1}: interactive component without a demo path, not recorded (declare hooks.demo)`);
+        continue;
+      }
+      console.log(`slide ${i + 1}: interactive component without a demo path, its steps are recorded and no demo is run`);
     }
     // stand on the neighbour so the screencast can see the entry
     const neighbour = i === 0 ? 2 : i;
@@ -93,7 +96,7 @@ async function runDemo(p, n, steps) {
     }, i);
     if (vid) await sleep(vid * 1000 + 1000);
     const held = [];
-    if (plan) await runDemo(p, i, plan.steps);
+    if (plan && plan.steps) await runDemo(p, i, plan.steps);
     for (let k = 0; k < steps[i]; k++) {
       await p.keyboard.press("ArrowRight");
       const waited = await waitSettled(p, i, { margin: MARGIN, cap: CAP });

@@ -39,7 +39,7 @@ function resolveFile(name, srcDir) {
 
 /** JS text that can sit inside <script> without ending it early. */
 function escapeForScript(js) {
-  return js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+  return js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "\\x3C!--");
 }
 
 /** Replaces <script type="module" src="local.js"></script> by the file's text. */
@@ -100,7 +100,7 @@ const RUNTIME = `<script>
   'use strict';
   var ACTIVE = 'bespoke-marp-active';
   var defs = {}, comps = [], bound = [], lastIdx = -1;
-  var CONTROL = 'button, input, select, textarea, summary, [contenteditable="true"]';
+  var BUTTON = 'button, summary';
   function slides() { return [].slice.call(document.querySelectorAll('svg[data-marpit-svg]')); }
   function svgOf(el) { return el.closest('svg[data-marpit-svg]'); }
   function call(c, name, arg) {
@@ -171,7 +171,8 @@ const RUNTIME = `<script>
     if (bound.indexOf(section) >= 0) return;
     bound.push(section);
     section.addEventListener('click', function (e) {
-      var c = e.target instanceof Element && e.target.closest(CONTROL);
+      // only buttons: a text field must keep its focus
+      var c = e.target instanceof Element && e.target.closest(BUTTON);
       if (c && e.detail > 0) c.blur();
     });
     section.addEventListener('keydown', function (e) {
@@ -186,7 +187,8 @@ const RUNTIME = `<script>
 
   function mount(name, root) {
     var section = root.closest('section');
-    if (!section) return;
+    if (!section || root._ixMounted) return;
+    root._ixMounted = true;
     bindSection(section);
     if (root.hasAttribute('data-keys') && !root.hasAttribute('tabindex')) root.setAttribute('tabindex', '0');
     var c = { name: name, root: root, svg: svgOf(root), section: section, active: false, visited: false, loops: [], hooks: {} };
@@ -210,6 +212,9 @@ const RUNTIME = `<script>
   }
 
   function sync() {
+    // The overview is an iframe of the same page: it shows every slide and
+    // must not run a component.
+    if (document.body && document.body.dataset.bespokeView === 'overview') return;
     var all = slides(), idx = -1;
     all.forEach(function (s, i) { if (s.classList.contains(ACTIVE)) idx = i; });
     var dir = lastIdx >= 0 && idx >= 0 && idx < lastIdx ? 'back' : 'fwd';
@@ -257,7 +262,7 @@ const RUNTIME = `<script>
       return { x: r.left, y: r.top, w: r.width, h: r.height };
     }
   };
-  new MutationObserver(sync).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sync).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class', 'data-bespoke-view'] });
 })();
 </script>`;
 

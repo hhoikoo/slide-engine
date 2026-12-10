@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; two slides follow it, so End plus two ArrowLeft
 // presses land on its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 2
+const SLIDES_AFTER_10 = 3 // slide 12 has one step
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -402,6 +402,7 @@ async function state(page) {
     const t = document.querySelector('script[data-ix-src="c01.js"]')
     return t ? { lt: t.textContent.includes('i < TICKS'), gt: t.textContent.includes('=> {'), esc: t.textContent.includes('&lt;'), srcAttr: t.hasAttribute('src') } : null
   })
+  check('interactive: an HTML comment opener in the source survives the inlining', x.re === 'true', String(x.re))
   check('interactive: the component file is inlined verbatim', inlined && inlined.lt && inlined.gt && !inlined.esc && !inlined.srcAttr, JSON.stringify(inlined))
   check('interactive: enter fired once, forward, and the frame loop runs', rel(x, 'enters') === '1' && x.dir === 'fwd' && x.dirAttr === 'fwd' && Number(x.frames) > Number(base.frames || 0) + 5, JSON.stringify(x))
   await page.screenshot({ path: path.join(shots, 'interactive-enter.png') })
@@ -425,8 +426,29 @@ async function state(page) {
   await wait(300)
   x = await ix()
   check('interactive: entering from the next slide is data-motion-dir back', x.slide === '11' && x.dir === 'back' && x.dirAttr === 'back' && rel(x, 'enters') === '3', JSON.stringify(x))
-  const dials = await page.evaluate(() => { const r = document.querySelector('[data-interactive="counter"]'); return { ready: r.dataset.ready } })
+  const dials = await page.evaluate(() => { const r = document.querySelector('[data-interactive="counter"]'); return { ready: r.dataset.ready, mounts: r.dataset.mounts, scripts: document.querySelectorAll('script[data-ix-src="c02.js"]').length } })
   check('interactive: a second component on another slide is mounted', dials.ready === '1')
+  check('interactive: a file listed twice mounts each element once', dials.scripts === 2 && dials.mounts === '1', JSON.stringify(dials))
+
+  // the overview runs no hooks
+  const ov0 = await ix()
+  await page.evaluate(() => { document.body.dataset.bespokeView = 'overview' })
+  await page.keyboard.press('ArrowRight')
+  await wait(300)
+  await page.keyboard.press('ArrowLeft')
+  await wait(300)
+  const ov1 = await ix()
+  await page.evaluate(() => { document.body.dataset.bespokeView = '' })
+  await wait(200)
+  check('interactive: no hook runs in the overview', ov1.enters === ov0.enters && ov1.leaves === ov0.leaves && ov1.resets === ov0.resets, JSON.stringify({ ov0: [ov0.enters, ov0.leaves], ov1: [ov1.enters, ov1.leaves] }))
+  // the real overview is the same page in an iframe with ?view=overview
+  const ovPage = await browser.newPage()
+  await ovPage.setViewport({ width: 1280, height: 720 })
+  await ovPage.goto('file://' + html + '?view=overview#11')
+  await wait(1200)
+  const ovState = await ovPage.evaluate(() => ({ view: document.body.dataset.bespokeView, enters: document.querySelector('[data-interactive="dial"]').dataset.enters || '0', frames: document.querySelector('[data-interactive="dial"]').dataset.frames || '0' }))
+  await ovPage.close()
+  check('interactive: the overview document runs no component', ovState.view === 'overview' && ovState.enters === '0' && ovState.frames === '0', JSON.stringify(ovState))
 
   // drag: changes the canvas, not the slide; the delta is in canvas pixels at any scale
   const pixels = () => page.evaluate(() => document.querySelector('[data-interactive="dial"] canvas').toDataURL().length + ':' + document.querySelector('[data-interactive="dial"] canvas').toDataURL().slice(-40))
@@ -492,6 +514,17 @@ async function state(page) {
   const pressed = await page.evaluate(() => document.querySelector('[data-act="ticks"]').getAttribute('aria-pressed'))
   check('interactive: the toggle sets aria-pressed', pressed === 'false', pressed)
   await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2)
+  // a text field keeps its focus when clicked
+  await gotoSlide(12)
+  await wait(300)
+  const fld = await page.$('[data-act="field"]')
+  const fb = await fld.boundingBox()
+  await page.mouse.click(fb.x + fb.width / 2, fb.y + fb.height / 2)
+  await page.keyboard.type('ab')
+  const typed = await page.evaluate(() => ({ v: document.querySelector('[data-act="field"]').value, f: document.activeElement.dataset.act }))
+  check('interactive: a clicked text field keeps its focus', typed.v === 'ab' && typed.f === 'field', JSON.stringify(typed))
+  await page.mouse.click(20, 20)
+  await gotoSlide(11)
   // keyboard focus shows a ring on the control kit
   await page.focus('[data-act="align"]')
   await page.keyboard.press('Tab')
@@ -508,7 +541,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -603,7 +636,15 @@ async function state(page) {
   })
   const f11 = path.join(rec2, 's11.webm')
   check('record.cjs drives the demo path of a component', fs.existsSync(f11) && fs.statSync(f11).size > 2000 && /slide 11: 0 steps/.test(ixOut), ixOut.trim())
-  check('record.cjs skips a component without a demo, with a note', !fs.existsSync(path.join(rec2, 's12.webm')) && /slide 12: interactive component without a demo/.test(ixOut), ixOut.trim())
+  check('record.cjs records the steps of a stepped slide whose component has no demo', fs.existsSync(path.join(rec2, 's12.webm')) && /slide 12: interactive component without a demo path, its steps are recorded/.test(ixOut) && /slide 12: 1 steps/.test(ixOut), ixOut.trim())
+  const rec3 = path.join(deck, 'output', 'rec-ix2')
+  fs.rmSync(rec3, { recursive: true, force: true })
+  // a plain slide with a demo-less component is skipped: slide 12 stripped of its step
+  const noStep = fs.readFileSync(html, 'utf8').split('<svg data-marpit-svg').map((c) => (c.includes('data-interactive="counter"') ? c.replace('data-steps="1" data-step="1"', 'data-nosteps') : c)).join('<svg data-marpit-svg')
+  const html2 = path.join(deck, 'output', 'slides-nostep.html')
+  fs.writeFileSync(html2, noStep)
+  const out3 = require('child_process').execFileSync('node', [path.join(deck, '..', '..', 'motion-tools', 'record.cjs'), html2, rec3, '12'], { encoding: 'utf8', env: { ...process.env, HOLD: '300', STEP0: '300', LEAD: '300' } })
+  check('record.cjs skips a slide with a demo-less component and no steps, with a note', !fs.existsSync(path.join(rec3, 's12.webm')) && /slide 12: interactive component without a demo path, not recorded/.test(out3), out3.trim())
   check('no page errors in the whole run', pageErrors.length === 0, JSON.stringify(pageErrors))
 
   await browser.close()

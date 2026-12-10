@@ -70,6 +70,8 @@ Interactive.define('dial', (ctx) => {
 
   draw()
   root.dataset.ready = '1'
+  // a regex with an HTML comment opener must survive the inlining
+  root.dataset.re = String(/<!--/u.test('<!-- x -->'))
 
   return {
     enter(info) { count('enters'); root.dataset.dir = info.dir },

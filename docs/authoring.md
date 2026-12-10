@@ -169,7 +169,7 @@ Markup. The slide takes `<!-- _class: interactive -->`, which gives the theme la
 <script type="module" src="components/c01.js"></script>
 ```
 
-Script. `<script type="module" src="components/c01.js">` with a path relative to the deck folder is replaced at build time by an inline module holding the file's text, unchanged. Markdown never sees the code, so `<`, `>` and `&` need no escaping. Name files by number like other deck files. The module runs once the page is parsed, in its own scope, and defines the component with `Interactive.define`:
+Script. `<script type="module" src="components/c01.js">` with a path relative to the deck folder is replaced at build time by an inline module holding the file's text, unchanged. Markdown never sees the code, so `<`, `>` and `&` need no escaping. The build changes two things in the file: `<!--` becomes `\x3C!--` and `</script` becomes `<\/script`, so the text cannot open an HTML comment or end the script tag. Each means the same in a string, a regex or a template. Name files by number like other deck files. The module runs once the page is parsed, in its own scope, and defines the component with `Interactive.define`:
 
 ```js
 Interactive.define('dial', (ctx) => {
@@ -195,7 +195,7 @@ The factory runs once for each element with that name, when the page loads, so i
 
 Pointer. `ctx.drag(element, { down, move, up, wheel })` makes an element a drag surface. A drag on it never moves the slide: the engine stops the pointer, mouse, touch, click and wheel events there. The slide is scaled to the window, so each handler gets `p.dx` and `p.dy` already converted to the element's own pixels (for a canvas, its `width` and `height` attributes), and `p.x`, `p.y` for the position in the same pixels. Do not rescale by hand.
 
-Keys. Arrow keys, space and the rest move the slide unless the viewer has put focus in a component that asked for the keys. List them in `data-keys` on the component (`data-keys="all"` for every key); the engine makes the component focusable and keeps those keys while focus is inside it. A click outside, or Tab, gives the keys back to the deck. A button keeps its own keys while it has focus, and a click with the pointer releases the button's focus, so the arrows still move the slide after a click.
+Keys. Arrow keys, space and the rest move the slide unless the viewer has put focus in a component that asked for the keys. List them in `data-keys` on the component (`data-keys="all"` for every key); the engine makes the component focusable and keeps those keys while focus is inside it. A click outside, or Tab, gives the keys back to the deck. A button keeps its own keys while it has focus, and a click with the pointer releases the button's focus, so the arrows still move the slide after a click. Text fields, selects and editable elements keep their focus. Each element is mounted once, even when its file is listed on several slides. While the viewer has the overview open, no hook runs.
 
 Controls. The theme has a control kit; use it instead of writing control CSS. `.ix-controls` holds `.ix-group` rows of `.ix-btn` buttons (`.ix-primary` for the main action) and `.ix-seg`, a segmented toggle whose buttons set their state in `aria-pressed`. `:focus-visible` rings, hover and disabled states come with them, in both `minimal` and `minimal-dark`. `.ix-info` is a small readout line under the stage. Controls are not printed.
 
@@ -209,7 +209,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 That component then needs the network when the deck is shown. For a deck that must work offline, bundle the library into the single component file ahead of time, because a relative import inside the inlined module does not resolve. A script with a scheme in `src` (a pinned module on a CDN) is left as written.
 
-Demo. `demo` is an optional list of steps that `record.cjs` runs, with real pointer events, to record the slide: `{ wait: ms }`, `{ key: 'ArrowRight' }`, `{ click: selector }` and `{ drag: { target?: selector, from: [fx, fy], to: [fx, fy], ms } }`, the drag points being fractions of the target's box (the first `[data-drag]` element unless `target` names one). A component with no demo makes `record.cjs` skip its slide with a note.
+Demo. `demo` is an optional list of steps that `record.cjs` runs, with real pointer events, to record the slide: `{ wait: ms }`, `{ key: 'ArrowRight' }`, `{ click: selector }` and `{ drag: { target?: selector, from: [fx, fy], to: [fx, fy], ms } }`, the drag points being fractions of the target's box (the first `[data-drag]` element unless `target` names one). A component with no demo makes `record.cjs` skip its slide with a note, unless the slide has steps: then the steps are recorded and only the demo is skipped.
 
 ### Checking motion
 
