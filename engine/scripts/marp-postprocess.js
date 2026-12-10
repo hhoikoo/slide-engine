@@ -7,8 +7,10 @@
  * Post-processes the final HTML output from Marp CLI:
  * 1. Inlines CSS url() referenced theme assets (images) as data URIs.
  * 2. Inlines <img src="..."> local file paths as data URIs.
+ * 3. Copies videos and their posters (engine/motion.js) to media/ next to the
+ *    HTML file and points the page at the copies. Deploy copies media/ too.
  *
- * This makes built HTML files fully self-contained and portable.
+ * This makes built HTML files self-contained apart from media/.
  *
  * NOTE: SVG <img> -> inline <svg> conversion is handled at the engine level
  *       in marp.config.js. This script inlines raster images the engine missed.
@@ -92,6 +94,37 @@ function inlineImgSrc(html) {
   )
 }
 
+/**
+ * Copies local video files and their stills to <html dir>/media/ and rewrites
+ * the video src, poster and print still to the relative copies.
+ */
+function copyMedia(html, htmlFile) {
+  const mediaDir = path.join(path.dirname(htmlFile), 'media')
+  const copied = new Map()
+  const copy = (src) => {
+    const filePath = decodeURIComponent(src)
+    if (copied.has(filePath)) return copied.get(filePath)
+    if (!src.startsWith('/') || !fs.existsSync(filePath)) return null
+    fs.mkdirSync(mediaDir, { recursive: true })
+    let name = path.basename(filePath)
+    const taken = new Set(copied.values())
+    for (let i = 2; taken.has(`media/${name}`); i++) {
+      name = path.basename(filePath).replace(/(\.[^.]+)$/, `-${i}$1`)
+    }
+    fs.copyFileSync(filePath, path.join(mediaDir, name))
+    copied.set(filePath, `media/${name}`)
+    return `media/${name}`
+  }
+  const rewrite = (tag) =>
+    tag.replace(/\b(src|poster)="([^"]+)"/g, (m, attr, src) => {
+      const rel = copy(src)
+      return rel ? `${attr}="${rel}"` : m
+    })
+  html = html.replace(/<video\b[^>]*\bdata-motion-video\b[^>]*>/g, rewrite)
+  html = html.replace(/<img\b[^>]*\bclass="motion-poster"[^>]*>/g, rewrite)
+  return html
+}
+
 function main() {
   const { htmlFile, themeDir } = parseArgs()
   if (!htmlFile) {
@@ -106,6 +139,7 @@ function main() {
   let html = fs.readFileSync(htmlFile, 'utf8')
   const origLen = html.length
 
+  html = copyMedia(html, htmlFile)
   html = inlineCssAssets(html, themeDir)
   html = inlineImgSrc(html)
 

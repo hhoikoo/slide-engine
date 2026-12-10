@@ -1,0 +1,218 @@
+"use strict";
+
+// Motion support for the Marp engine: stepped figures and video.
+// Called from marp.config.js on the rendered HTML; docs/authoring.md
+// describes how a deck uses it.
+//
+// Steps. An element with data-at="k" (in markdown HTML or an inlined SVG
+// figure) is hidden until step k of its slide. The slide gets data-steps="N"
+// (the largest k, or a larger data-steps="N" declared on any element in the
+// slide, such as the figure's <svg>) and data-step="N", so a build without JavaScript, such as
+// the PDF, shows the final state. For the HTML build, N hidden markers with
+// data-marpit-fragment are put in the slide; the bespoke template then steps
+// through them before it moves on, also backwards and in presenter view.
+// RUNTIME below turns the marker state into data-step.
+//
+// With MOTION_PRINT_STEPS=1 (make pdf PRINT_STEPS=1) every stepped slide is
+// printed once per step, from step 0 to step N.
+//
+// Video. A markdown image whose file is .mp4, .webm or .mov becomes a muted
+// <video> that plays from the start each time its slide is entered. Print
+// shows a still instead: <name>.poster.png or .jpg next to the video, or the
+// last frame, extracted with ffmpeg into images/generated/.
+
+const fs = require("fs");
+const path = require("path");
+const { execFileSync } = require("child_process");
+
+const VIDEO_EXT = /\.(mp4|webm|mov)$/i;
+const SLIDE_SPLIT = /(?=<svg data-marpit-svg)/;
+
+/**
+ * Step count of a slide: the largest data-at, or a larger data-steps that a
+ * figure root or any element declares for steps that only restyle.
+ */
+function maxStep(html) {
+  let max = 0;
+  for (const m of html.matchAll(/\bdata-(?:at|steps)="(\d+)"/g)) {
+    max = Math.max(max, Number(m[1]));
+  }
+  return max;
+}
+
+/** Gives each stepped section data-steps, data-step and fragment markers. */
+function markSteppedSections(html) {
+  let deckMax = 0;
+  const out = html.replace(
+    /(<section\b)([^>]*>)([\s\S]*?)(<\/section>)/g,
+    (match, open, rest, body, close) => {
+      const n = maxStep(body);
+      if (n === 0) return match;
+      deckMax = Math.max(deckMax, n);
+      let markers = "";
+      for (let k = 1; k <= n; k++) {
+        markers += `<i class="motion-marker" data-marpit-fragment="${k}" hidden></i>`;
+      }
+      return `${open} data-steps="${n}" data-step="${n}"${rest}${markers}${body}${close}`;
+    },
+  );
+  return { html: out, deckMax };
+}
+
+/** Repeats each stepped slide once per step, for the print opt-in. */
+function expandStepsForPrint(html) {
+  return html
+    .split(SLIDE_SPLIT)
+    .map((chunk) => {
+      const m = chunk.match(/<section\b[^>]*\bdata-steps="(\d+)"/);
+      if (!m) return chunk;
+      const end = chunk.lastIndexOf("</svg>") + "</svg>".length;
+      const slide = chunk.slice(0, end);
+      const tail = chunk.slice(end);
+      const n = Number(m[1]);
+      let copies = "";
+      for (let s = 0; s <= n; s++) {
+        copies += slide.replace(/(<section\b[^>]*\bdata-step=")\d+"/, `$1${s}"`);
+      }
+      return copies + tail;
+    })
+    .join("");
+}
+
+/** CSS that hides each data-at element until its step, up to `max` steps. */
+function stepCss(max) {
+  const hidden = [];
+  for (let k = 1; k <= max; k++) {
+    for (let s = 0; s < k; s++) {
+      hidden.push(`section[data-step="${s}"] [data-at="${k}"]`);
+    }
+  }
+  return `
+section[data-steps] [data-at] { transition: opacity .45s ease var(--d, 0s); }
+${hidden.join(",\n")} { opacity: 0; pointer-events: none; }
+@media print {
+  section[data-steps], section[data-steps] *,
+  section[data-steps] *::before, section[data-steps] *::after {
+    transition: none !important;
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    animation-fill-mode: both !important;
+  }
+}
+`;
+}
+
+// !important because theme rules for section img are more specific.
+const VIDEO_CSS = `
+video.motion-video { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; }
+img.motion-poster { display: none !important; }
+@media print {
+  video.motion-video { display: none !important; }
+  img.motion-poster { display: block !important; max-width: 100%; max-height: 100%; margin: 0 auto; }
+}
+`;
+
+/** Finds or makes the still shown in print for a video file. */
+function posterFor(videoPath) {
+  const dir = path.dirname(videoPath);
+  const base = path.basename(videoPath).replace(VIDEO_EXT, "");
+  for (const ext of [".poster.png", ".poster.jpg", ".poster.jpeg"]) {
+    const p = path.join(dir, base + ext);
+    if (fs.existsSync(p)) return p;
+  }
+  // images/figures/f01.mp4 -> images/generated/f01.poster.png
+  const genDir = path.join(dir, "..", "generated");
+  const gen = path.join(genDir, base + ".poster.png");
+  if (fs.existsSync(gen) && fs.statSync(gen).mtimeMs >= fs.statSync(videoPath).mtimeMs) {
+    return gen;
+  }
+  try {
+    fs.mkdirSync(genDir, { recursive: true });
+    execFileSync(
+      "ffmpeg",
+      ["-loglevel", "error", "-y", "-sseof", "-0.1", "-i", videoPath, "-update", "1", "-frames:v", "1", gen],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    return gen;
+  } catch (err) {
+    console.error(`[motion] no poster for ${path.basename(videoPath)}: add ${base}.poster.png or install ffmpeg`);
+    return null;
+  }
+}
+
+/** Turns <img src="*.mp4"> into a video plus a print still. */
+function embedVideos(html) {
+  let found = false;
+  const out = html.replace(
+    /<img\s+([^>]*?)src="([^"]+)"([^>]*?)\/?>/gi,
+    (match, before, src, after) => {
+      if (!VIDEO_EXT.test(src) || src.includes("://") || !src.startsWith("/")) return match;
+      const file = decodeURIComponent(src);
+      if (!fs.existsSync(file)) return match;
+      found = true;
+      const alt = ((before + after).match(/alt="([^"]*)"/) || [])[1] || "";
+      const poster = posterFor(file);
+      const posterAttr = poster ? ` poster="${poster}"` : "";
+      const still = poster ? `<img class="motion-poster" src="${poster}" alt="${alt}">` : "";
+      return `<video class="motion-video" data-motion-video src="${src}"${posterAttr} muted playsinline preload="auto" aria-label="${alt}"></video>${still}`;
+    },
+  );
+  return { html: out, found };
+}
+
+// Runs in the built page. Without the bespoke template (PDF) the markers get
+// no state and every slide keeps its final step.
+const RUNTIME = `<script>
+(function () {
+  'use strict';
+  var FRAG = 'data-bespoke-marp-fragment';
+  var printing = false;
+  function slideOf(el) { return el.closest('svg[data-marpit-svg]') || el.closest('section'); }
+  function syncSteps() {
+    document.querySelectorAll('section[data-steps]').forEach(function (s) {
+      var marks = s.querySelectorAll(':scope > .motion-marker');
+      if (!marks.length || !marks[0].hasAttribute(FRAG)) return;
+      var n = printing ? marks.length : 0;
+      if (!printing) marks.forEach(function (m) { if (m.getAttribute(FRAG) === 'active') n++; });
+      if (s.getAttribute('data-step') !== String(n)) s.setAttribute('data-step', String(n));
+    });
+  }
+  function syncVideos() {
+    document.querySelectorAll('video[data-motion-video]').forEach(function (v) {
+      var slide = slideOf(v);
+      var active = !!slide && slide.classList.contains('bespoke-marp-active');
+      if (active && !v._motionActive) { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+      if (!active && v._motionActive) v.pause();
+      v._motionActive = active;
+    });
+  }
+  function sync() { syncSteps(); syncVideos(); }
+  new MutationObserver(sync).observe(document.documentElement, {
+    subtree: true, attributes: true, attributeFilter: [FRAG, 'class']
+  });
+  window.addEventListener('beforeprint', function () { printing = true; syncSteps(); });
+  window.addEventListener('afterprint', function () { printing = false; syncSteps(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();
+})();
+</script>`;
+
+/**
+ * Applies steps and video to a Marp render result ({ html, css }) in place.
+ * Run after SVG inlining and progress bars, before the closing scripts.
+ */
+function applyMotion(result, { printSteps = false } = {}) {
+  const steps = markSteppedSections(result.html);
+  const video = embedVideos(steps.html);
+  let html = video.html;
+  if (printSteps && steps.deckMax > 0) html = expandStepsForPrint(html);
+  if (steps.deckMax > 0) result.css += stepCss(steps.deckMax);
+  if (video.found) result.css += VIDEO_CSS;
+  if (steps.deckMax > 0 || video.found) {
+    html = html.includes("</body>") ? html.replace("</body>", RUNTIME + "\n</body>") : html + "\n" + RUNTIME;
+  }
+  result.html = html;
+  return result;
+}
+
+module.exports = { applyMotion, maxStep, stepCss };
