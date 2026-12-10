@@ -59,7 +59,8 @@ ELEM = re.compile(r"^\s*<(rect|text|path|line|circle|ellipse|polygon|polyline|g|
 # Attributes that change how a part looks, not where it is: a part that differs
 # only in these is a repaint. data-d is a deck's own delay hint.
 PAINT_ATTRS = ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity",
-               "stroke-dasharray", "class", "style", "filter", "font-weight", "data-d")
+               "stroke-dasharray", "class", "style", "filter", "font-weight", "data-d", "data-r",
+               "marker-end", "marker-start")
 NUM = r"-?\d*\.?\d+(?:[eE][-+]?\d+)?"
 
 
@@ -86,8 +87,16 @@ def body(lines):
     return head, items, tail
 
 
+# Attributes a deck uses for its own bookkeeping (a delay hint, a replay counter): a part
+# that differs only in these has not changed, so it stays where it is.
+BOOKKEEPING = ("data-d", "data-r")
+
+
 def key(ln):
-    return re.sub(r"\s+", " ", ln.strip())
+    s = re.sub(r"\s+", " ", ln.strip())
+    for a in BOOKKEEPING:
+        s = re.sub(rf'\s{a}="[^"]*"', "", s)
+    return s
 
 
 def attr(ln, name):
@@ -427,13 +436,14 @@ def main(out, files):
     warnings, stubs = [], []
     moved = 0
     for k in range(1, n):
+        moved_now = set()  # rows moved in this step: a part that moved in an earlier step may still repaint
         leaving = [r for r in rows if r.until == k]
         arriving = [r for r in rows if r.at == k]
         # an object that leaves one place and arrives at another: a move of the whole
         # object, so the box travels with its text
         for okey in {r.okey for r in leaving if r.okey}:
-            olds_o = [r for r in leaving if r.okey == okey and r.move is None]
-            news_o = [r for r in arriving if r.okey == okey and r.move is None]
+            olds_o = [r for r in leaving if r.okey == okey and id(r) not in moved_now]
+            news_o = [r for r in arriving if r.okey == okey and id(r) not in moved_now]
             if not olds_o or not news_o:
                 continue
             ob = next((bbox(r.line) for r in olds_o if r.line.strip().startswith("<rect")), None)
@@ -449,6 +459,7 @@ def main(out, files):
             moved += 1
             for r in olds_o + news_o:
                 r.move = str(moved)
+                moved_now.add(id(r))
             label = " ".join(t for t in (text_of(r.line) for r in news_o) if t)
             warnings.append(f'merge_steps: move? "{label}" (a box and its text) leaves at step {k} and arrives elsewhere in the same step; '
                             f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")
@@ -457,7 +468,7 @@ def main(out, files):
         # repaints: a box that says something else is a different thing in the same place.
         for old in leaving:
             for new in arriving:
-                if new is old or new.hold or old.hold or old.move or new.move or old.okey != new.okey:
+                if new is old or new.hold or old.hold or id(old) in moved_now or id(new) in moved_now or old.okey != new.okey:
                     continue
                 if shape_key(old.line) == shape_key(new.line) and key(old.line) != key(new.line):
                     old.hold = True
@@ -470,7 +481,7 @@ def main(out, files):
         # a different thing in the same place waits for the old one to go
         olds = [r for r in leaving if not r.hold]
         for new in arriving:
-            if new.rep or new.move or is_link(new.line):
+            if new.rep or id(new) in moved_now or is_link(new.line):
                 continue
             nb = bbox(new.line)
             if any(overlap_ratio(nb, bbox(o.line)) > 0.3 for o in olds if not is_link(o.line)):
@@ -478,10 +489,13 @@ def main(out, files):
         # the same text leaves one place and arrives at another: a move
         for old in leaving:
             t = text_of(old.line)
-            if not t or old.hold or old.move:
+            if not t or old.hold or id(old) in moved_now:
+                continue
+            # the same text arrives at the old place too: it stays and another copy appears
+            if any(text_of(n2.line) == t and shift(n2.line) == shift(old.line) and (num(n2.line, "x"), num(n2.line, "y")) == (num(old.line, "x"), num(old.line, "y")) for n2 in arriving):
                 continue
             for new in arriving:
-                if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and new.move is None:
+                if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and id(new) not in moved_now:
                     # the anchor point travels, not the estimated box: a font-size change moves the box edge only
                     (ox, oy), (nx, ny) = shift(old.line), shift(new.line)
                     dx = (num(old.line, "x") or 0.0) + ox - (num(new.line, "x") or 0.0) - nx
@@ -490,6 +504,7 @@ def main(out, files):
                         continue  # same text at the same place: nothing travels
                     moved += 1
                     old.move = new.move = str(moved)
+                    moved_now.update((id(old), id(new)))
                     new.wait = False
                     warnings.append(f'merge_steps: move? "{t}" leaves at step {k} and arrives elsewhere in the same step; '
                                     f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")

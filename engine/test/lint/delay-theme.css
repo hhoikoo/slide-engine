@@ -1,0 +1,5 @@
+/* @theme sample */
+section [data-tier] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--d-extra, 0s)); }
+section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit) + var(--d-extra, 0s)); }
+section :where([data-at]:has(> .cap), .cap[data-at]) { --d: calc(var(--m-exit) + var(--d-extra, 0s)); }
+section [data-tier] { --d: var(--m-exit); }

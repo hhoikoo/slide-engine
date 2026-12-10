@@ -218,6 +218,27 @@ def main():
     old = [g for g in groups(root) if g.get("data-hold")][0]
     check("a held copy carries its own --d-extra and the other's --to-extra", "--d-extra:1.3s" in old.get("style") and "--to-extra:2s" in old.get("style"), old.get("style"))
 
+    # a part that moved at an earlier step can still be repainted later
+    lab = lambda x, fill: f'<text x="{x}" y="100" font-size="20" text-anchor="middle" fill="{fill}">11</text>'
+    root, out, err = merge([[rect(20, 20)], [rect(20, 20), lab(60, "#555555")], [rect(20, 20), lab(260, "#555555")], [rect(20, 20), lab(260, "#0b62b0")]])
+    holds = [g for g in groups(root) if g.get("data-hold")]
+    check("a part that moved earlier is repainted later", len(holds) == 1 and holds[0].get("data-until") == "3", str([g.attrib for g in groups(root)]))
+    # a recoloured arrow is a repaint, not a redraw
+    arr = lambda c: f'<path d="M140 50 L300 50" fill="none" stroke="{c}" marker-end="url(#h{c[1:]})"/>'
+    root, out, err = merge([[rect(20, 20), arr("#555555")], [rect(20, 20), arr("#0b62b0")]])
+    check("a recoloured arrow is repainted", any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
+    # the same text that also arrives at its old place is not a move
+    big = '<text x="60" y="100" font-size="30" text-anchor="middle" fill="#fff">miss</text>'
+    small = '<text x="60" y="100" font-size="20" text-anchor="middle" fill="#fff">miss</text>'
+    far = '<text x="260" y="100" font-size="20" text-anchor="middle" fill="#fff">miss</text>'
+    root, out, err = merge([[rect(20, 20), small], [rect(20, 20), big, far]])
+    check("a text that stays and appears elsewhere is no move", "move?" not in err, err)
+
+    # a part that differs only in a deck's bookkeeping attributes has not changed
+    rr = lambda r, d: f'<text data-r="{r}" data-d="{d}" x="60" y="100" font-size="20" fill="#9e1f26">miss</text>'
+    root, out, err = merge([[rect(20, 20), rr(2, 1)], [rect(20, 20), rr(3, 1.7)]])
+    check("a changed data-r or data-d does not replace a part", all(g.get("data-until") is None and g.get("data-wait") is None for g in groups(root)) and not any(g.get("data-hold") for g in groups(root)), str([g.attrib for g in groups(root)]))
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))

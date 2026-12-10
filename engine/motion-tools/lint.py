@@ -121,10 +121,12 @@ def css_findings(src):
     the waits are lost with no sign. A deck adds its own delay with
     --d-extra, which the theme adds to the tier and wait delays; --d on a
     selector with data-step (one step's rule), the back rule that sets
-    --d to 0s, and a rule that computes --d in one of the house theme's own forms
-    (tier, tier plus exit, or exit, each plus --d-extra) stay allowed.
+    --d to 0s, and the house theme file's own forms (tier, tier plus exit, or exit,
+    each plus --d-extra) in a file that starts with /* @theme ... */ stay allowed.
     """
     out = []
+    # only the theme file itself computes --d in the house forms: a deck rule that does is flagged
+    is_theme = bool(re.match(r"\s*/\*\s*@theme\b", src))
     # blank the comments, keeping the line breaks, so line numbers stay true
     src = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), src, flags=re.S)
     for m in re.finditer(r"([^{}@]+)\{([^{}]*)\}", src):
@@ -136,7 +138,7 @@ def css_findings(src):
         line = src.count("\n", 0, start + len(sel) - len(sel.lstrip())) + 1
         if re.search(r"(?<![\w-])transition-delay\s*:", body) and STEPPED.search(sel):
             out.append((line, "transition-delay on a stepped part replaces the engine's tier, wait and hold delays: set --d-extra to add a delay"))
-        elif re.search(r"(?<![\w-])--d\s*:", body) and not HOUSE_D.search(body) and not re.search(r"\[data-step\b", sel) and "data-motion-dir" not in sel and (STEPPED.search(sel) or "[data-d" in sel):
+        elif re.search(r"(?<![\w-])--d\s*:", body) and not (is_theme and HOUSE_D.search(body)) and not re.search(r"\[data-step\b", sel) and "data-motion-dir" not in sel and (STEPPED.search(sel) or "[data-d" in sel):
             out.append((line, "--d on parts of every step replaces the engine's tier and wait delays: set --d-extra to add a delay, or name the step with [data-step=\"k\"]"))
     return out
 
