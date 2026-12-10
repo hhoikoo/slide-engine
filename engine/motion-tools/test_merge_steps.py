@@ -152,6 +152,19 @@ def main():
     root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), label(60, 100, "35"), label(160, 100, "36")]])
     check("no move, no warning", "move?" not in err and out.strip().startswith("/*") is False)
 
+    # same text at the same place with a new fill, weight or delay hint is a repaint, not a move
+    def styled(fill, weight, d):
+        return f'<text data-d="{d}" x="60" y="110" font-size="22" font-weight="{weight}" text-anchor="start" fill="{fill}">S1</text>'
+    root, out, err = merge([[rect(20, 20), styled("#141110", 400, 0)], [rect(20, 20), styled("#0b62b0", 700, 1.4)]])
+    old = [g for g in groups(root) if g.get("data-until") == "1" and g.find(NS + "text") is not None]
+    new = [g for g in groups(root) if g.get("data-at") == "1"]
+    check("a text repaint holds the old text", len(old) == 1 and old[0].get("data-hold") is not None, str([g.attrib for g in groups(root)]))
+    check("a text repaint does not wait", all(g.get("data-wait") is None for g in new), str([g.attrib for g in new]))
+    check("a text repaint is not a move", "move?" not in err and not any(g.get("data-move") for g in groups(root)), err)
+    # the same text at the same place under a changed shape is no move either: there is nothing to travel
+    root, out, err = merge([[rect(20, 20), label(60, 100, "35")], [rect(20, 20), '<text x="60" y="100" font-size="30" text-anchor="middle" fill="#fff">35</text>']])
+    check("same text at the same place is no move", "move?" not in err and not any(g.get("data-move") for g in groups(root)), err)
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))

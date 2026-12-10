@@ -99,7 +99,10 @@ function expandStepsForPrint(html) {
  * - a part with data-tier but no --t (a figure merged by an older
  *   merge_steps.py) takes its tier from data-tier;
  * - on a .stagger slide, the elements of a g.st group are hidden before
- *   the group's step, so the theme can fade them in one by one.
+ *   the group's step, so the theme can fade them in one by one;
+ * - data-motion-snap, which the runtime sets for one style flush when a
+ *   slide is first stepped or entered, turns transitions off so the slide
+ *   shows its step at once.
  * The timing comes from the theme's tokens, with the house values as
  * fallbacks for themes that do not define them.
  */
@@ -135,6 +138,7 @@ ${draw.join(",\n")} {
   animation: m-draw var(--m-draw, .7s) var(--ease-draw, cubic-bezier(.4, 0, .2, 1)) var(--d, 0s) both;
 }
 section[data-motion-dir="back"] [data-at] .draw { animation: none; }
+section[data-motion-snap], section[data-motion-snap] * { transition: none !important; }
 @keyframes m-draw {
   from { stroke-dashoffset: 1; marker-end: none; }
   99% { marker-end: none; }
@@ -259,9 +263,19 @@ const RUNTIME = `<script>
       if (n !== prev) dir = n < prev && s._motionActive ? 'back' : 'fwd';
       if (active && !s._motionActive && n > 0) dir = 'back';
       if (!dir) dir = 'fwd';
+      // The first step this script sets, and the step a slide has when it is
+      // entered, apply without fading: until then the slide shows the final
+      // step of the build, or the step it left, and a fade from there would
+      // show the wrong parts for a moment.
+      var snap = !s._motionInit || (active && !s._motionActive);
+      s._motionInit = true;
       s._motionActive = active;
       if (dir && s.getAttribute('data-motion-dir') !== dir) s.setAttribute('data-motion-dir', dir);
-      if (prev !== n) s.setAttribute('data-step', String(n));
+      if (prev !== n) {
+        if (snap) s.setAttribute('data-motion-snap', '');
+        s.setAttribute('data-step', String(n));
+        if (snap) { void s.getBoundingClientRect(); s.removeAttribute('data-motion-snap'); }
+      }
     });
   }
   function syncVideos() {

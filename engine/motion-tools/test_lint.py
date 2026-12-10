@@ -50,6 +50,12 @@ check("fading a helper while the result stays is not flagged", "fades out" not i
 rc, out = lint(os.path.join(FIX, "marked.py"))
 check("# lint: ok exempts a self.add and a closing fade", rc == 0, out)
 
+rc, out = lint(os.path.join(FIX, "delay.css"))
+lines = sorted(int(l.split(":")[1]) for l in out.splitlines() if l)
+check("a --d on parts of every step is flagged", 2 in lines and "--d-extra" in out, out)
+check("transition-delay on a stepped part is flagged", 3 in lines, out)
+check("--d under a step selector, the back rule, --d-extra and an unstepped delay pass", lines == [2, 3], out)
+
 d = tempfile.mkdtemp()
 png(os.path.join(d, "empty.png"), 40, 20, 0)
 png(os.path.join(d, "full.png"), 40, 20, 10)

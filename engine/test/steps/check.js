@@ -243,6 +243,31 @@ async function state(page) {
   })
   check('data-tier without --t still sets the delay', Math.abs(legacy - 1.4) < 0.01, String(legacy))
 
+  // A deck adds its own delay with --d-extra: it comes on top of the tier and
+  // wait delays instead of replacing them.
+  const extra = await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const mk = (attrs) => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      g.setAttribute('data-at', '1')
+      for (const [k, v] of Object.entries(attrs)) g.setAttribute(k, v)
+      s.querySelector('svg').appendChild(g)
+      return g
+    }
+    const delay = (g) => parseFloat(getComputedStyle(g).transitionDelay)
+    const out = {}
+    for (const [name, attrs] of [['tier', { 'data-tier': '2' }], ['wait', { 'data-tier': '1', 'data-wait': '1' }]]) {
+      const g = mk(attrs)
+      const before = delay(g)
+      g.style.setProperty('--d-extra', '1s')
+      out[name] = { before, after: delay(g) }
+      g.remove()
+    }
+    return out
+  })
+  check('--d-extra adds to a tier delay', Math.abs(extra.tier.after - extra.tier.before - 1) < 0.01, JSON.stringify(extra.tier))
+  check('--d-extra adds to a wait delay and keeps the wait', Math.abs(extra.wait.after - extra.wait.before - 1) < 0.01 && extra.wait.before > 0.7, JSON.stringify(extra.wait))
+
   // Stagger slide (10): plain data-at items still step; g.st groups fade
   // element by element, also above step 6; stepping back does not replay.
   const st = () => page.evaluate(() => {
@@ -343,7 +368,67 @@ async function state(page) {
   const took = (Date.now() - t0) / 1000
   const entered = Number((recOut.match(/entered at ([\d.]+) s/) || [])[1])
   check('record.cjs writes the slide and logs its entry time', fs.existsSync(path.join(rec, 's09.webm')) && entered >= 0.9 && entered < 1.8, recOut.trim())
-  check('record.cjs does not wait 2.6 s before recording', took < 6, `${took.toFixed(1)} s`)
+  check('record.cjs does not wait 2.6 s before recording', took < 12, `${took.toFixed(1)} s`)
+  // The chain slide's last part starts 3.5 s into its step; HOLD is 0.3 s, so
+  // only the wait for running animations can hold the step that long.
+  const held = Number((recOut.match(/steps held ([\d.]+)/) || [])[1])
+  check('record.cjs holds a step until its animations have finished', held >= 4.5 && held < 8, recOut.trim())
+
+  // Entering a stepped slide backwards for the first time shows its last step
+  // at once: no part may fade between the step 0 state and the last state.
+  // Slide 8 is loaded on its own, so slide 7 has never been shown.
+  const back = await browser.newPage()
+  await back.setViewport({ width: 1280, height: 720 })
+  await back.goto('file://' + html + '#8')
+  await back.evaluate(() => document.fonts.ready)
+  await wait(800)
+  await back.evaluate(() => {
+    const s = document.querySelector('section[id="7"]')
+    const ops = () => [...s.querySelectorAll('[data-at], [data-until]')].map((e) => Number(getComputedStyle(e).opacity))
+    window.__enter = []
+    // frames before the key press show the hidden slide: leave them out
+    window.__pressed = false
+    window.addEventListener('keydown', () => { window.__pressed = true }, true)
+    const t0 = performance.now()
+    const tick = () => {
+      if (window.__pressed) window.__enter.push({ t: performance.now() - t0, step: s.dataset.step, ops: ops() })
+      if (performance.now() - t0 < 1200) requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await back.keyboard.press('ArrowLeft')
+  await wait(1500)
+  const enter = await back.evaluate(() => window.__enter)
+  const enteredFrames = enter.filter((f) => f.step === '3')
+  const wrong = enteredFrames.filter((f) => f.ops.some((o) => o > 0.02 && o < 0.98) || f.ops.join() !== '0,0,1')
+  check('entering backwards shows the last step at once', enteredFrames.length > 10 && wrong.length === 0, `${wrong.length} of ${enteredFrames.length} frames differ, first ${JSON.stringify(wrong[0])}`)
+  await back.close()
+
+  // The same through a link to the slide (location.hash), which enters at
+  // step 0: the slide has never been shown, so it still carries the final
+  // state of the build and must not fade from it.
+  const jump = await browser.newPage()
+  await jump.setViewport({ width: 1280, height: 720 })
+  await jump.goto('file://' + html + '#8')
+  await jump.evaluate(() => document.fonts.ready)
+  await wait(800)
+  await jump.evaluate(() => {
+    const s = document.querySelector('section[id="7"]')
+    window.__jump = []
+    const t0 = performance.now()
+    const tick = () => {
+      window.__jump.push({ step: s.dataset.step, ops: [...s.querySelectorAll('[data-at], [data-until]')].map((e) => Number(getComputedStyle(e).opacity)).join() })
+      if (performance.now() - t0 < 1200) requestAnimationFrame(tick)
+    }
+    tick()
+    location.hash = '#7'
+  })
+  await wait(1500)
+  const jumped = await jump.evaluate(() => window.__jump)
+  const at0 = jumped.filter((f) => f.step === '0')
+  const flash = at0.filter((f) => f.ops !== '1,0,0')
+  check('entering by link shows step 0 without fading from the final step', at0.length > 10 && flash.length === 0, `${flash.length} of ${at0.length} frames differ, first ${JSON.stringify(flash[0])}`)
+  await jump.close()
 
   await browser.close()
   console.log(failed ? `${failed} failed` : 'all passed')

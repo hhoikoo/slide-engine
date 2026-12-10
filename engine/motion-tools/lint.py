@@ -14,6 +14,8 @@ if any. For a Manim scene it also flags:
   other objects stay on screen passes.
 A line that says "# lint: ok" is exempt from the two rules above.
 A poster is flagged when almost nothing in it is drawn.
+For CSS it flags a rule that overrides the engine's delays: transition-delay
+on a stepped part, or --d on parts of every step. See css_findings.
 """
 import re
 import struct
@@ -99,6 +101,37 @@ def scene_findings(path, src):
     return out
 
 
+STEPPED = re.compile(r"\[data-(?:at|until|tier|wait|hold)\b|\.st\b|\.draw\b")
+
+
+def css_findings(src):
+    """Rules that drop the engine's delays: (line, message).
+
+    The theme sets --d on each stepped part from its tier, and from the part
+    it waits for. A deck rule that sets transition-delay on such a part, or
+    sets --d without naming a step, replaces that delay for every step, and
+    the waits are lost with no sign. A deck adds its own delay with
+    --d-extra, which the theme adds to the tier and wait delays; --d on a
+    selector with data-step (one step's rule) and the back rule that sets
+    --d to 0s stay allowed.
+    """
+    out = []
+    # blank the comments, keeping the line breaks, so line numbers stay true
+    src = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), src, flags=re.S)
+    for m in re.finditer(r"([^{}@]+)\{([^{}]*)\}", src):
+        sel, body = m.group(1), m.group(2)
+        # a section file puts markdown and a <style> tag before its first rule
+        cut = max((x.end() for x in re.finditer(r"<style[^>]*>|<!--.*?-->|^---\s*$", sel, re.M | re.S)), default=0)
+        start = m.start(1) + cut
+        sel = sel[cut:]
+        line = src.count("\n", 0, start + len(sel) - len(sel.lstrip())) + 1
+        if re.search(r"(?<![\w-])transition-delay\s*:", body) and STEPPED.search(sel):
+            out.append((line, "transition-delay on a stepped part replaces the engine's tier, wait and hold delays: set --d-extra to add a delay"))
+        elif re.search(r"(?<![\w-])--d\s*:", body) and not re.search(r"\[data-step\b", sel) and "data-motion-dir" not in sel and (STEPPED.search(sel) or "[data-d" in sel):
+            out.append((line, "--d on parts of every step replaces the engine's tier and wait delays: set --d-extra to add a delay, or name the step with [data-step=\"k\"]"))
+    return out
+
+
 def png_opaque_share(path):
     """Share of pixels that are drawn: alpha above 16 for RGBA, not the corner colour otherwise."""
     data = open(path, "rb").read()
@@ -159,6 +192,10 @@ def main(paths):
         seen = set()
         if p.endswith(".py"):
             for line, msg in scene_findings(p, src):
+                print(f"{p}:{line}: {msg}")
+                bad += 1
+        if not p.endswith(".py"):
+            for line, msg in css_findings(src):
                 print(f"{p}:{line}: {msg}")
                 bad += 1
         for pat, msg in rules:

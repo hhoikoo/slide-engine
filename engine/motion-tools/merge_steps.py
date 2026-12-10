@@ -47,8 +47,10 @@ import re
 import sys
 
 ELEM = re.compile(r"^\s*<(rect|text|path|line|circle|ellipse|polygon|polyline|g|image|use)\b")
+# Attributes that change how a part looks, not where it is: a part that differs
+# only in these is a repaint. data-d is a deck's own delay hint.
 PAINT_ATTRS = ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity",
-               "stroke-dasharray", "class", "style", "filter")
+               "stroke-dasharray", "class", "style", "filter", "font-weight", "data-d")
 NUM = r"-?\d*\.?\d+(?:[eE][-+]?\d+)?"
 
 
@@ -364,10 +366,12 @@ def main(out, files):
                 continue
             for new in arriving:
                 if new.at == k and text_of(new.line) == t and shape_key(new.line) != shape_key(old.line) and new.move is None:
+                    # the anchor point travels, not the estimated box: a font-size change moves the box edge only
+                    dx, dy = (num(old.line, "x") or 0.0) - (num(new.line, "x") or 0.0), (num(old.line, "y") or 0.0) - (num(new.line, "y") or 0.0)
+                    if abs(dx) < 2 and abs(dy) < 2:
+                        continue  # same text at the same place: nothing travels
                     moved += 1
                     old.move = new.move = str(moved)
-                    ob, nbx = bbox(old.line), bbox(new.line)
-                    dx, dy = (ob[0] - nbx[0], ob[1] - nbx[1]) if ob and nbx else (0.0, 0.0)
                     new.wait = False
                     warnings.append(f'merge_steps: move? "{t}" leaves at step {k} and arrives elsewhere in the same step; '
                                     f"it crossfades. Write the move by hand (docs/motion.md); a stub follows on stdout.")
