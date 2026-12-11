@@ -682,6 +682,143 @@ async function state(page) {
   check('arrow-key stepping still fades its parts in', mid.length >= 3 && lastOps === '1.00,1.00,0.00', `${mid.length} mid frames of ${stepFrames.length}, last ${lastOps}`)
   await fj.close()
 
+  // A hash jump from a slide on a later step must show the target at step 0 at
+  // once. Bespoke gives the target the source's step count for a moment and then
+  // resets it; the reset is part of the entry and must not fade.
+  const opsOf = (id) => `[...document.querySelector('section[id="${id}"]').querySelectorAll('[data-at], [data-until]')].map((e) => Number(getComputedStyle(e).opacity).toFixed(2)).join()`
+  const traceJump = (pg, id, jumpTo, ms) => pg.evaluate((id, jumpTo, ms, opsSrc) => new Promise((resolve) => {
+    const s = document.querySelector('section[id="' + id + '"]')
+    const ops = new Function('return ' + opsSrc)
+    const out = []
+    const t0 = performance.now()
+    const tick = () => {
+      out.push({ t: Math.round(performance.now() - t0), step: s.dataset.step, ops: ops() })
+      if (performance.now() - t0 < ms) requestAnimationFrame(tick); else resolve(out)
+    }
+    tick()
+    if (jumpTo) location.hash = '#' + jumpTo
+  }), id, jumpTo, ms, opsOf(id))
+  const midFrames = (frames) => frames.filter((f) => f.ops.split(',').some((o) => Number(o) > 0.02 && Number(o) < 0.98))
+  // [source slide, steps pressed there, target slide, target ops at step 0]
+  const jumps = [
+    ['2', 3, '3', '0.00,0.00'], // forward, from step 3
+    ['10', 4, '3', '0.00,0.00'], // forward in the deck, from step 4 (backward in the deck: below)
+    ['3', 2, '2', '0.00,0.00'], // to an earlier slide
+    ['10', 4, '8', '0.00,0.00,1.00'], // to an earlier slide, from step 4
+    ['9', 1, '8', '0.00,0.00,1.00'], // to the slide before, from its only step
+    ['2', 0, '3', '0.00,0.00'], // from step 0
+  ]
+  for (const [from, presses, to, want] of jumps) {
+    const jp = await browser.newPage()
+    await jp.setViewport({ width: 1280, height: 720 })
+    await jp.goto('file://' + html + '#' + from)
+    await jp.evaluate(() => document.fonts.ready)
+    await wait(600)
+    for (let i = 0; i < presses; i++) { await jp.keyboard.press('ArrowRight'); await wait(150) }
+    await wait(1500)
+    const fr = await traceJump(jp, to, to, 1500)
+    const bad = midFrames(fr)
+    const last = fr[fr.length - 1]
+    check(`hash jump ${from} (${presses} steps) to ${to} shows step 0 at once`, fr.length > 20 && bad.length === 0 && last.step === '0' && last.ops === want, `${bad.length} mid frames of ${fr.length}, first ${JSON.stringify(bad[0])}, last ${JSON.stringify(last)}`)
+    // the first key press after the entry still fades
+    await wait(300)
+    const stepped = traceJump(jp, to, null, 1800)
+    await jp.keyboard.press('ArrowRight')
+    const sf = await stepped
+    check(`key stepping on ${to} after a jump from ${from} still fades`, midFrames(sf).length >= 3, `${midFrames(sf).length} mid frames of ${sf.length}`)
+    await jp.close()
+  }
+
+  // Reload on a later step (the step stays in the address): it shows that step from its first frame, with no fade.
+  const rl = await browser.newPage()
+  await rl.setViewport({ width: 1280, height: 720 })
+  await rl.goto('file://' + html + '#3')
+  await rl.evaluate(() => document.fonts.ready)
+  await wait(600)
+  await rl.keyboard.press('ArrowRight')
+  await wait(1200)
+  await rl.evaluateOnNewDocument(() => {
+    window.__rl = []
+    const tick = () => {
+      const s = document.querySelector('section[id="3"]')
+      if (s && s.dataset.step !== undefined) window.__rl.push({ step: s.dataset.step, ops: [...s.querySelectorAll('[data-at], [data-until]')].map((e) => Number(getComputedStyle(e).opacity).toFixed(2)).join() })
+      if (performance.now() < 2500) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await rl.reload()
+  await wait(2800)
+  const rlFrames = (await rl.evaluate(() => window.__rl)).filter((f) => f.step !== undefined)
+  const rlLast = rlFrames[rlFrames.length - 1]
+  const rlMid = midFrames(rlFrames)
+  check('reload on a later slide shows its step at once', rlFrames.length > 20 && rlMid.length === 0 && rlLast.step === '1' && rlLast.ops === '1.00,0.00', `${rlMid.length} mid frames of ${rlFrames.length}, last ${JSON.stringify(rlLast)}`)
+  await rl.close()
+
+  // The overview document shows every slide at once: no slide fades there.
+  const ovj = await browser.newPage()
+  await ovj.setViewport({ width: 1280, height: 720 })
+  await ovj.goto('file://' + html + '?view=overview#2')
+  await ovj.evaluate(() => document.fonts.ready)
+  await wait(500)
+  const ovFrames = await traceJump(ovj, '3', null, 1200)
+  const ovMid = midFrames(ovFrames)
+  check('the overview document shows no fade', ovFrames.length > 20 && ovMid.length === 0, `${ovMid.length} mid frames of ${ovFrames.length}, first ${JSON.stringify(ovMid[0])}`)
+  await ovj.close()
+
+  // A part with data-move shows its earlier state at once on a step back,
+  // whatever transition a deck rule gives it and wherever that rule stands
+  // against the engine rule. Slide 2's first box is marked as a part that moves
+  // and a per-figure rule more specific than the engine's is put before the
+  // engine CSS in one run and after it in the other.
+  for (const where of ['before', 'after']) {
+    const mv = await browser.newPage()
+    await mv.setViewport({ width: 1280, height: 720 })
+    await mv.goto('file://' + html + '#2')
+    await mv.evaluate(() => document.fonts.ready)
+    await mv.evaluate((where) => {
+      const st = document.createElement('style')
+      st.textContent = 'section[data-steps][data-step] svg [data-move], section[data-steps][data-step] [data-move] { transition: transform 1s ease .7s; }'
+      if (where === 'before') document.head.prepend(st); else document.head.append(st)
+      document.querySelector('section[id="2"] .f00-box').setAttribute('data-move', '1')
+    }, where)
+    await wait(300)
+    for (let i = 0; i < 3; i++) { await mv.keyboard.press('ArrowRight'); await wait(150) }
+    await wait(2500)
+    const tf = () => mv.evaluate(() => getComputedStyle(document.querySelector('section[id="2"] .f00-box')).transform)
+    const atStep3 = await tf()
+    const back = mv.evaluate(() => new Promise((resolve) => {
+      const g = document.querySelector('section[id="2"] .f00-box')
+      const out = []
+      const t0 = performance.now()
+      const tick = () => {
+        out.push({ t: Math.round(performance.now() - t0), tf: getComputedStyle(g).transform })
+        if (performance.now() - t0 < 2200) requestAnimationFrame(tick); else resolve(out)
+      }
+      tick()
+    }))
+    await mv.keyboard.press('ArrowLeft')
+    const bf = await back
+    const dirNow = await mv.evaluate(() => document.querySelector('section[id="2"]').dataset.motionDir)
+    const slow = bf.filter((f) => f.t > 150 && f.tf !== 'none')
+    check(`a data-move part snaps back with a deck transition ${where} the engine rule`, atStep3 !== 'none' && dirNow === 'back' && bf.length > 20 && slow.length === 0, `step 3 ${atStep3}, ${slow.length} of ${bf.length} frames still moved, first ${JSON.stringify(slow[0])}`)
+    // a forward step still runs the deck's transition
+    const fwd = mv.evaluate(() => new Promise((resolve) => {
+      const g = document.querySelector('section[id="2"] .f00-box')
+      const out = []
+      const t0 = performance.now()
+      const tick = () => {
+        out.push(getComputedStyle(g).transform)
+        if (performance.now() - t0 < 2200) requestAnimationFrame(tick); else resolve(out)
+      }
+      tick()
+    }))
+    await mv.keyboard.press('ArrowRight')
+    const ff = await fwd
+    const xs = ff.map((t) => (t === 'none' ? 0 : Number(t.replace(/^matrix\(|\)$/g, '').split(',')[4])))
+    check(`a forward step still animates a data-move part (${where})`, xs.some((x) => x > 5 && x < 115), `x from ${Math.min(...xs)} to ${Math.max(...xs)} in ${xs.length} frames`)
+    await mv.close()
+  }
+
   // A resent message (data-replay) is the same colour as the copy it draws
   // over, so the held old copy must show: it fades to a low opacity as the new
   // draw starts and leaves when the draw ends. The line never goes missing.
