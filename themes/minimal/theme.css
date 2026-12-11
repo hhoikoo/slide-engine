@@ -849,6 +849,9 @@ section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit
 
 /* Going back a step: what leaves fades at once, with no tier delay */
 section[data-motion-dir="back"] [data-tier], section[data-motion-dir="back"] [data-wait] { --d: 0s; }
+/* The part a replacement had covered returns once that replacement has
+   faded out, so two captions never show together on a step back either */
+section[data-motion-dir="back"] [data-yield] { --d: var(--m-fade); }
 
 /* A state that a later step replaces (data-until) leaves faster than the
    new one arrives, whatever it is: a connector, a caption, a box. The engine

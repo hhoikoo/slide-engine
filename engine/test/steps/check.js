@@ -211,10 +211,38 @@ async function state(page) {
   check('chain settled: old gone, new shown', c.oldCap.op === 0 && c.oldBox.op === 0 && c.newCap.op === 1 && c.newBox.op === 1 && c.objs.every((o) => o.op === 1), JSON.stringify(c))
   await page.screenshot({ path: path.join(shots, 'chain-end.png') })
 
+  // A step back swaps the two captions: the later step's caption leaves at
+  // once and the earlier step's returns once it has gone. Sampled every frame,
+  // they are never both visible.
+  await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const op = (e) => Number(getComputedStyle(e).opacity)
+    const outgoing = s.querySelector('g.st[data-wait]')
+    const incoming = s.querySelector('g.st[data-until="1"]:not([data-hold])')
+    window.__capBack = []
+    const t0 = performance.now()
+    const tick = () => {
+      window.__capBack.push({ t: performance.now() - t0, out: op(outgoing), inc: op(incoming), dir: s.getAttribute('data-motion-dir') })
+      if (performance.now() - t0 < 1500) requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await page.keyboard.press('ArrowLeft')
+  await wait(1700)
+  const cb = await page.evaluate(() => window.__capBack)
+  const cbStart = cb.findIndex((f) => f.dir === 'back')
+  const cbFrames = cbStart < 0 ? [] : cb.slice(cbStart)
+  const cbBoth = Math.max(...cbFrames.map((f) => Math.min(f.out, f.inc)))
+  const cbOutGone = cbFrames.find((f) => f.out < 0.02)
+  const cbOutMove = cbFrames.find((f) => f.out < 0.9)
+  const cbIncShown = cbFrames[cbFrames.length - 1]
+  check('stepping back: the two captions are never both visible', cbFrames.length > 30 && cbBoth < 0.02, `${cbFrames.length} frames, most overlap ${cbBoth.toFixed(2)}`)
+  check('stepping back: the later caption starts leaving at once', cbOutMove && cbOutMove.t - cbFrames[0].t < 150, cbOutMove ? `${(cbOutMove.t - cbFrames[0].t).toFixed(0)} ms` : 'never')
+  check('stepping back: the earlier caption has returned', cbOutGone && cbIncShown.inc > 0.98 && cbIncShown.out < 0.02, JSON.stringify(cbIncShown))
+
   // A repainted box that a link points at, and whose deck gives it a late delay (data-d), must not blink: from the first
   // frame to the last, the old and the new copy together cover the spot.
-  await page.keyboard.press('ArrowLeft')
-  await wait(1500)
+  await wait(1)
   await page.evaluate(() => {
     const s = document.querySelector('svg.bespoke-marp-active section')
     const op = (e) => Number(getComputedStyle(e).opacity)
