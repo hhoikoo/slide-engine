@@ -58,7 +58,7 @@ The theme comes from the deck's `theme:` front matter in `sections/00.md`, falli
 
 marp-cli fails under Node 26. Use Node 24, for example `mise exec node@24.22.2 -- make html DIR=...`.
 
-Built HTML and PDF must carry no local absolute path: the build rewrites font and asset urls relative to the output file, and `engine/scripts/check-paths.js` fails the build on the builder's home folder, `file://`, `/Users/` or `/home/`. Deck text that quotes such a path fails it too.
+Built HTML and PDF must carry no local absolute path: the build copies fonts to `output/fonts/` next to the HTML (deploy copies the folder), and `engine/scripts/check-paths.js` fails the build on the builder's home folder, `file://`, `/Users/` or `/home/`, and renames the failing output to `.rejected`. Deck text that quotes such a path fails it too.
 
 `slides.md` and `output/` are build artifacts. Edit `sections/`, never `slides.md`.
 

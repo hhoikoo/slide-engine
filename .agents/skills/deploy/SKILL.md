@@ -34,6 +34,13 @@ The argument is an optional deck: `pNNN` or a name from `presentations/index.md`
    rm -rf public/{human-readable-name}/media
    cp -R presentations/{id}/output/media public/{human-readable-name}/media
    ```
+   The built page loads its fonts from `output/fonts/` (and other leftover assets from `output/assets/`), next to the HTML. Copy them too, or the page falls back to system fonts:
+   ```
+   rm -rf public/{human-readable-name}/fonts public/{human-readable-name}/assets
+   cp -R presentations/{id}/output/fonts public/{human-readable-name}/fonts
+   test ! -d presentations/{id}/output/assets || cp -R presentations/{id}/output/assets public/{human-readable-name}/assets
+   ```
+   If `output/slides.html` is missing and `output/slides.html.rejected` exists, the build failed its path check: fix the cause, rebuild, and do not publish.
 4. Ask the user if they also want to publish the PDF. If yes:
    - Run `/build pdf` if not already built.
    - `cp presentations/{id}/output/slides.pdf public/{human-readable-name}/slides.pdf`

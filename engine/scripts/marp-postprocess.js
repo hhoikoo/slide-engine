@@ -10,12 +10,13 @@
  * 3. Copies videos and their posters (engine/motion.js) to media/ (media-wl/ for the
  *    whitelabel page) next to the HTML file and points the page at the copies. Deploy copies media/ too.
  *
- * 4. Rewrites every remaining absolute local url() (fonts, assets that could not be
- *    inlined) to a path relative to the HTML file, so the built page carries no
- *    builder path. merge-theme.js resolves theme urls to absolute paths because the
- *    PDF build needs them; only the HTML is rewritten.
+ * 4. Copies every remaining absolute local url() target (fonts to fonts/, other
+ *    assets to assets/) next to the HTML file and points the page at the copy, so
+ *    the built page carries no builder path. merge-theme.js resolves theme urls to
+ *    absolute paths because the PDF build needs them; only the HTML is rewritten.
+ *    Deploy copies fonts/ and assets/ too.
  *
- * This makes built HTML files self-contained apart from media/ and the fonts.
+ * This makes built HTML files self-contained apart from media/, fonts/ and assets/.
  *
  * NOTE: SVG <img> -> inline <svg> conversion is handled at the engine level
  *       in marp.config.js. This script inlines raster images the engine missed.
@@ -100,16 +101,30 @@ function inlineImgSrc(html) {
 }
 
 /**
- * Rewrites url("/abs/path") and url("file:///abs/path") to a path relative to the
- * HTML file's folder. Skips data: URIs, other protocols and paths that do not exist.
+ * Copies every remaining absolute local url() target next to the HTML file and
+ * points the page at the copy: fonts go to fonts/, anything else to assets/.
+ * Deploy copies these folders with the page, so the built page carries no
+ * builder path and does not depend on where the deck sits. Skips data: URIs,
+ * other protocols and paths that do not exist.
  */
-function relativizeUrls(html, htmlFile) {
+function localizeUrls(html, htmlFile) {
   const base = path.dirname(htmlFile)
+  const copied = new Map()
   return html.replace(/url\("(?:file:\/\/)?(\/[^"]+)"\)/g, (match, abs) => {
     const filePath = decodeURIComponent(abs)
     if (!fs.existsSync(filePath)) return match
-    const rel = path.relative(base, filePath).split(path.sep).map(encodeURIComponent).join('/')
-    return `url("${rel}")`
+    const dir = path.extname(filePath).toLowerCase() === '.woff2' ? 'fonts' : 'assets'
+    if (!copied.has(filePath)) {
+      fs.mkdirSync(path.join(base, dir), { recursive: true })
+      let name = path.basename(filePath)
+      const taken = new Set(copied.values())
+      for (let i = 2; taken.has(`${dir}/${name}`); i++) {
+        name = path.basename(filePath).replace(/(\.[^.]+)$/, `-${i}$1`)
+      }
+      fs.copyFileSync(filePath, path.join(base, dir, name))
+      copied.set(filePath, `${dir}/${name}`)
+    }
+    return `url("${copied.get(filePath).split('/').map(encodeURIComponent).join('/')}")`
   })
 }
 
@@ -166,7 +181,7 @@ function main() {
   html = copyMedia(html, htmlFile)
   html = inlineCssAssets(html, themeDir)
   html = inlineImgSrc(html)
-  html = relativizeUrls(html, htmlFile)
+  html = localizeUrls(html, htmlFile)
 
   fs.writeFileSync(htmlFile, html, 'utf8')
 

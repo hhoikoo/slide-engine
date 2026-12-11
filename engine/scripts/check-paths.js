@@ -8,19 +8,37 @@
  * /Users/ or /home/ path. A page with such a path breaks on every other machine
  * and shows the builder's folder names to its readers.
  *
+ * A failing file is renamed to <file>.rejected, so a later deploy cannot publish it.
+ *
  * Usage: node check-paths.js <file>...
  */
 
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { execFileSync } = require('child_process')
 
 const repoRoot = path.resolve(__dirname, '../..')
 const literals = [os.homedir(), repoRoot].filter((p) => p && p.length > 1)
-const patterns = [/file:\/\//, /(^|[^\w.])\/Users\/[\w.-]/, /(^|[^\w.])\/home\/[\w.-]/]
+// A /Users/ or /home/ segment is flagged after a slash too, so a relative climb such
+// as ../../Users/name/x fails like an absolute path.
+const patterns = [/file:\/\//, /(^|[^\w-])\/(Users|home)\/[\w.-]/]
+
+// A PDF keeps its text in compressed streams, so read the extracted text and the
+// raw bytes (document info, links).
+function readText(file) {
+  const raw = fs.readFileSync(file, 'latin1')
+  if (path.extname(file).toLowerCase() !== '.pdf') return raw
+  const script = path.join(__dirname, 'pdf-text.py')
+  const extracted = execFileSync('uv', ['run', '--quiet', '--with', 'pymupdf', 'python', '-I', script, file], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
+  return raw + '\n' + extracted
+}
 
 function scan(file) {
-  const text = fs.readFileSync(file, 'latin1')
+  const text = readText(file)
   const hits = []
   for (const lit of literals) {
     const i = text.indexOf(lit)
@@ -45,9 +63,19 @@ for (const file of files) {
     failed++
     continue
   }
-  const hits = scan(file)
+  let hits
+  try {
+    hits = scan(file)
+  } catch (e) {
+    hits = [`could not read the file's text: ${e.message.split('\n')[0]}`]
+  }
   for (const h of hits) console.error(`check-paths: ${file}: ${h}`)
-  if (hits.length) failed++
+  if (hits.length) {
+    // Move the output aside so a later deploy cannot publish it.
+    fs.renameSync(file, `${file}.rejected`)
+    console.error(`check-paths: moved ${file} to ${file}.rejected`)
+    failed++
+  }
 }
 if (failed) {
   console.error('check-paths: FAILED, the build output contains a local absolute path')
