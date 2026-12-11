@@ -269,7 +269,12 @@ const RUNTIME = `<script>
   'use strict';
   var FRAG = 'data-bespoke-marp-fragment';
   var printing = false;
-  var ENTRY_MS = 150;
+  // True from a hashchange or popstate until the task that handles it ends:
+  // bespoke's own listeners run in that task, and so do the mutations they make.
+  var jumping = false;
+  function jump() { jumping = true; setTimeout(function () { jumping = false; }, 0); }
+  window.addEventListener('hashchange', jump, true);
+  window.addEventListener('popstate', jump, true);
   function slideOf(el) { return el.closest('svg[data-marpit-svg]') || el.closest('section'); }
   // data-motion-dir says how the current step was reached: "back" when the
   // step went down or the slide was entered past step 0 (from the next
@@ -295,13 +300,11 @@ const RUNTIME = `<script>
       // step it left, and a fade from there would show the wrong parts for a
       // moment, or run off screen and show at entry.
       //
-      // Bespoke also gives a slide it enters the step count of the slide it
-      // left, then resets it to 0 a few milliseconds later. That reset is part
-      // of the entry, not a step the viewer took, so a change within ENTRY_MS of
-      // the entry applies without fading too: a key press needs longer than that.
-      var now = performance.now();
-      if (active && !s._motionActive) s._motionEntry = now;
-      var snap = !s._motionInit || !active || !s._motionActive || now - (s._motionEntry || 0) < ENTRY_MS;
+      // Bespoke also gives a slide it enters by a link or the history the step
+      // count of the slide it left, then resets it to 0. That reset is part of
+      // the jump, not a step the viewer took, so a change made while a
+      // hashchange or popstate is being handled applies without fading too.
+      var snap = !s._motionInit || !active || !s._motionActive || jumping;
       s._motionInit = true;
       s._motionActive = active;
       if (dir && s.getAttribute('data-motion-dir') !== dir) s.setAttribute('data-motion-dir', dir);

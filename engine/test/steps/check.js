@@ -729,6 +729,39 @@ async function state(page) {
     await jp.close()
   }
 
+  // A step taken by key right after an entry by key still fades: the snap is
+  // keyed on the hash change, not on a time after the entry.
+  const qk = await browser.newPage()
+  await qk.setViewport({ width: 1280, height: 720 })
+  await qk.goto('file://' + html + '#2')
+  await qk.evaluate(() => document.fonts.ready)
+  await wait(600)
+  for (let i = 0; i < 3; i++) { await qk.keyboard.press('ArrowRight'); await wait(150) }
+  await wait(1500)
+  const quick = traceJump(qk, '3', null, 1800)
+  await qk.keyboard.press('ArrowRight') // slide 3, step 0
+  await wait(30)
+  await qk.keyboard.press('ArrowRight') // slide 3, step 1
+  const qf = await quick
+  check('a second key press 30 ms after an entry by key still fades', midFrames(qf).length >= 3, `${midFrames(qf).length} mid frames of ${qf.length}`)
+  await qk.close()
+
+  // The reset after a jump arrives late on a slow machine: still no fade.
+  const th = await browser.newPage()
+  await th.setViewport({ width: 1280, height: 720 })
+  await th.goto('file://' + html + '#2')
+  await th.evaluate(() => document.fonts.ready)
+  await wait(600)
+  for (let i = 0; i < 3; i++) { await th.keyboard.press('ArrowRight'); await wait(150) }
+  await wait(1500)
+  const cdp = await th.createCDPSession()
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 40 })
+  const thf = await traceJump(th, '3', '3', 3000)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  const thMid = midFrames(thf)
+  check('a hash jump under 40x CPU throttling shows step 0 at once', thf.length > 5 && thMid.length === 0 && thf[thf.length - 1].ops === '0.00,0.00', `${thMid.length} mid frames of ${thf.length}, first ${JSON.stringify(thMid[0])}`)
+  await th.close()
+
   // Reload on a later step (the step stays in the address): it shows that step from its first frame, with no fade.
   const rl = await browser.newPage()
   await rl.setViewport({ width: 1280, height: 720 })

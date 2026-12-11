@@ -72,7 +72,7 @@ section[data-step="2"]:not([data-motion-dir="back"]) [data-move~="1"][data-at="2
 @keyframes move-1 { from { transform: translate(240px, 0px); } to { transform: none; } }
 ```
 
-The offset is in the figure's own units, so `240px` is two 120-unit queue slots. Change the numbers if the offset looks wrong, not the selectors. A move runs again only on a forward step. On a step back, and when a slide is entered backwards, the engine shows every `data-move` part in its earlier state at once: its own rule is `!important`, so no per-figure transition or animation in the deck can make the part slide back, whatever the order or specificity of the deck's rules.
+The offset is in the figure's own units, so `240px` is two 120-unit queue slots. Change the numbers if the offset looks wrong, not the selectors. A move runs again only on a forward step. The back snap applies only to parts the stub marks with `data-move`; a part a deck moves with its own attribute or class is not covered. On a step back, and when a slide is entered backwards, the engine shows every `data-move` part in its earlier state at once: its own rule is `!important`, so no per-figure transition or animation in the deck can make the part slide back, whatever the order or specificity of the deck's rules.
 
 Known limit: a held copy waits for the deck delay of the part that repaints it only when that delay is the part's `data-d`, which `merge_steps.py` writes as `--d-extra` on the part and `--to-extra` on the held copy. A deck that sets `--d-extra` with its own CSS rule is not seen by the hold rule in `engine/motion.js`, so the old copy can leave before the new one has arrived. Give the part `data-d` instead.
 
