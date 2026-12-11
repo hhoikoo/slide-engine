@@ -3,7 +3,7 @@
 # Usage:
 #   make html DIR=/path/to/presentation [THEME=minimal-dark]
 #   make pdf  DIR=/path/to/presentation [THEME=minimal-dark]
-#   make setup   # brew deps (git-crypt, gnupg, fswatch) + npm ci
+#   make setup   # brew deps (git-crypt, gnupg, fswatch, uv) + npm ci
 
 TEMPLATE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 # THEME defaults to the deck's own `theme:` front matter, so existing decks keep
@@ -51,7 +51,7 @@ help:
 
 setup:
 	@command -v brew >/dev/null 2>&1 || (echo "Error: Homebrew required. Install from https://brew.sh" && exit 1)
-	brew install git-crypt gnupg fswatch
+	brew install git-crypt gnupg fswatch uv
 	npm ci
 	@$(MAKE) --no-print-directory unlock
 

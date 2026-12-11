@@ -39,7 +39,7 @@ If unsure whether a word leaks the topic, leave it out.
 
 ## Encryption
 
-On a fresh machine run `make setup` (git-crypt, gnupg, fswatch, npm deps), then `make unlock`. It prints how to bring the key over when it is missing.
+On a fresh machine run `make setup` (git-crypt, gnupg, fswatch, uv, npm deps), then `make unlock`. It prints how to bring the key over when it is missing.
 
 A new worktree has no key, so a plain `git worktree add` fails on the smudge filter. Create it with `--no-checkout`, copy `.git/git-crypt/keys/default` to `.git/worktrees/<name>/git-crypt/keys/default`, then run `git checkout HEAD -- .` inside it.
 
@@ -58,7 +58,7 @@ The theme comes from the deck's `theme:` front matter in `sections/00.md`, falli
 
 marp-cli fails under Node 26. Use Node 24, for example `mise exec node@24.22.2 -- make html DIR=...`.
 
-Built HTML and PDF must carry no local absolute path: the build copies fonts to `output/fonts/` next to the HTML (deploy copies the folder), and `engine/scripts/check-paths.js` fails the build on the builder's home folder, `file://`, `/Users/` or `/home/`, and renames the failing output to `.rejected`. Deck text that quotes such a path fails it too.
+Built HTML and PDF must carry no local absolute path: the build copies fonts to `output/fonts/` next to the HTML (deploy copies the folder), and `engine/scripts/check-paths.js` fails the build (reading PDF text needs `uv`, which `make setup` installs) on the builder's home folder, `file://`, `/Users/` or `/home/`, and renames the failing output to `.rejected`. Deck text that quotes such a path fails it too.
 
 `slides.md` and `output/` are build artifacts. Edit `sections/`, never `slides.md`.
 

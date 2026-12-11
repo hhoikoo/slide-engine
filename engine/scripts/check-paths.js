@@ -64,13 +64,19 @@ for (const file of files) {
     continue
   }
   let hits
+  let unchecked = false
   try {
     hits = scan(file)
   } catch (e) {
-    hits = [`could not read the file's text: ${e.message.split('\n')[0]}`]
+    unchecked = true
+    hits = []
+    console.error(
+      `check-paths: ${file}: could not be checked, its text could not be extracted (${e.message.split('\n')[0]}). ` +
+        'Install uv (brew install uv, or make setup) so that "uv run --with pymupdf" works, then rebuild.'
+    )
   }
   for (const h of hits) console.error(`check-paths: ${file}: ${h}`)
-  if (hits.length) {
+  if (hits.length || unchecked) {
     // Move the output aside so a later deploy cannot publish it.
     fs.renameSync(file, `${file}.rejected`)
     console.error(`check-paths: moved ${file} to ${file}.rejected`)
@@ -78,7 +84,7 @@ for (const file of files) {
   }
 }
 if (failed) {
-  console.error('check-paths: FAILED, the build output contains a local absolute path')
+  console.error('check-paths: FAILED, see above; failing output was renamed to .rejected')
   process.exit(1)
 }
 console.log(`check-paths: ok (${files.length} file${files.length === 1 ? '' : 's'})`)
