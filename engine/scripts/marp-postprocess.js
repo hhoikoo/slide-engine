@@ -10,7 +10,13 @@
  * 3. Copies videos and their posters (engine/motion.js) to media/ (media-wl/ for the
  *    whitelabel page) next to the HTML file and points the page at the copies. Deploy copies media/ too.
  *
- * This makes built HTML files self-contained apart from media/.
+ * 4. Copies every remaining absolute local url() target (fonts to fonts/, other
+ *    assets to assets/) next to the HTML file and points the page at the copy, so
+ *    the built page carries no builder path. merge-theme.js resolves theme urls to
+ *    absolute paths because the PDF build needs them; only the HTML is rewritten.
+ *    Deploy copies fonts/ and assets/ too.
+ *
+ * This makes built HTML files self-contained apart from media/, fonts/ and assets/.
  *
  * NOTE: SVG <img> -> inline <svg> conversion is handled at the engine level
  *       in marp.config.js. This script inlines raster images the engine missed.
@@ -95,6 +101,34 @@ function inlineImgSrc(html) {
 }
 
 /**
+ * Copies every remaining absolute local url() target next to the HTML file and
+ * points the page at the copy: fonts go to fonts/, anything else to assets/.
+ * Deploy copies these folders with the page, so the built page carries no
+ * builder path and does not depend on where the deck sits. Skips data: URIs,
+ * other protocols and paths that do not exist.
+ */
+function localizeUrls(html, htmlFile) {
+  const base = path.dirname(htmlFile)
+  const copied = new Map()
+  return html.replace(/url\("(?:file:\/\/)?(\/[^"]+)"\)/g, (match, abs) => {
+    const filePath = decodeURIComponent(abs)
+    if (!fs.existsSync(filePath)) return match
+    const dir = path.extname(filePath).toLowerCase() === '.woff2' ? 'fonts' : 'assets'
+    if (!copied.has(filePath)) {
+      fs.mkdirSync(path.join(base, dir), { recursive: true })
+      let name = path.basename(filePath)
+      const taken = new Set(copied.values())
+      for (let i = 2; taken.has(`${dir}/${name}`); i++) {
+        name = path.basename(filePath).replace(/(\.[^.]+)$/, `-${i}$1`)
+      }
+      fs.copyFileSync(filePath, path.join(base, dir, name))
+      copied.set(filePath, `${dir}/${name}`)
+    }
+    return `url("${copied.get(filePath).split('/').map(encodeURIComponent).join('/')}")`
+  })
+}
+
+/**
  * Copies local video files and their stills to <html dir>/media/ (media-wl/
  * for slides-wl.html, so the two variants never empty each other's folder),
  * which it empties first, and rewrites the video src, poster and print still to the
@@ -147,6 +181,7 @@ function main() {
   html = copyMedia(html, htmlFile)
   html = inlineCssAssets(html, themeDir)
   html = inlineImgSrc(html)
+  html = localizeUrls(html, htmlFile)
 
   fs.writeFileSync(htmlFile, html, 'utf8')
 

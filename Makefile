@@ -3,7 +3,7 @@
 # Usage:
 #   make html DIR=/path/to/presentation [THEME=minimal-dark]
 #   make pdf  DIR=/path/to/presentation [THEME=minimal-dark]
-#   make setup   # brew deps (git-crypt, gnupg, fswatch) + npm ci
+#   make setup   # brew deps (git-crypt, gnupg, fswatch, uv) + npm ci
 
 TEMPLATE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 # THEME defaults to the deck's own `theme:` front matter, so existing decks keep
@@ -51,7 +51,7 @@ help:
 
 setup:
 	@command -v brew >/dev/null 2>&1 || (echo "Error: Homebrew required. Install from https://brew.sh" && exit 1)
-	brew install git-crypt gnupg fswatch
+	brew install git-crypt gnupg fswatch uv
 	npm ci
 	@$(MAKE) --no-print-directory unlock
 
@@ -114,6 +114,7 @@ html: check-dir
 		"$(SLIDES)"
 	@node "$(SCRIPTS)/marp-postprocess.js" \
 		"$(OUTPUT_DIR)/slides.html" --theme-dir "$(THEME_DIR)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides.html"
 	@echo "Built: $(OUTPUT_DIR)/slides.html"
 
 pdf: check-dir
@@ -133,6 +134,7 @@ pdf: check-dir
 		--html --pdf --allow-local-files \
 		--output "$(OUTPUT_DIR)/slides.pdf" \
 		"$(SLIDES)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides.pdf"
 	@echo "Built: $(OUTPUT_DIR)/slides.pdf"
 
 html-wl: check-dir
@@ -155,6 +157,7 @@ html-wl: check-dir
 		"$(SLIDES)"
 	@node "$(SCRIPTS)/marp-postprocess.js" \
 		"$(OUTPUT_DIR)/slides-wl.html" --theme-dir "$(THEME_DIR)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides-wl.html"
 	@echo "Built: $(OUTPUT_DIR)/slides-wl.html"
 
 pdf-wl: check-dir
@@ -175,6 +178,7 @@ pdf-wl: check-dir
 		--html --pdf --allow-local-files \
 		--output "$(OUTPUT_DIR)/slides-wl.pdf" \
 		"$(SLIDES)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides-wl.pdf"
 	@echo "Built: $(OUTPUT_DIR)/slides-wl.pdf"
 
 clean:
