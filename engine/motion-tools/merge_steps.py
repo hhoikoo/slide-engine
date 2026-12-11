@@ -507,7 +507,7 @@ def main(out, files):
                     o.yld = True  # on a step back it returns once the replacement has left
                     # the rest of that object (a box and its label) returns with it
                     for r in rows:
-                        if o.okey and r.okey == o.okey and r.until == o.until and r.at == o.at:
+                        if o.okey and not r.hold and r.okey == o.okey and r.until == o.until and r.at == o.at:
                             r.yld = True
         # the same text leaves one place and arrives at another: a move
         for old in leaving:
