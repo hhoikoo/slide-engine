@@ -114,6 +114,7 @@ html: check-dir
 		"$(SLIDES)"
 	@node "$(SCRIPTS)/marp-postprocess.js" \
 		"$(OUTPUT_DIR)/slides.html" --theme-dir "$(THEME_DIR)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides.html"
 	@echo "Built: $(OUTPUT_DIR)/slides.html"
 
 pdf: check-dir
@@ -133,6 +134,7 @@ pdf: check-dir
 		--html --pdf --allow-local-files \
 		--output "$(OUTPUT_DIR)/slides.pdf" \
 		"$(SLIDES)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides.pdf"
 	@echo "Built: $(OUTPUT_DIR)/slides.pdf"
 
 html-wl: check-dir
@@ -155,6 +157,7 @@ html-wl: check-dir
 		"$(SLIDES)"
 	@node "$(SCRIPTS)/marp-postprocess.js" \
 		"$(OUTPUT_DIR)/slides-wl.html" --theme-dir "$(THEME_DIR)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides-wl.html"
 	@echo "Built: $(OUTPUT_DIR)/slides-wl.html"
 
 pdf-wl: check-dir
@@ -175,6 +178,7 @@ pdf-wl: check-dir
 		--html --pdf --allow-local-files \
 		--output "$(OUTPUT_DIR)/slides-wl.pdf" \
 		"$(SLIDES)"
+	@node "$(SCRIPTS)/check-paths.js" "$(OUTPUT_DIR)/slides-wl.pdf"
 	@echo "Built: $(OUTPUT_DIR)/slides-wl.pdf"
 
 clean:

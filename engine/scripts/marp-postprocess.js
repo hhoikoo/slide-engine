@@ -10,7 +10,12 @@
  * 3. Copies videos and their posters (engine/motion.js) to media/ (media-wl/ for the
  *    whitelabel page) next to the HTML file and points the page at the copies. Deploy copies media/ too.
  *
- * This makes built HTML files self-contained apart from media/.
+ * 4. Rewrites every remaining absolute local url() (fonts, assets that could not be
+ *    inlined) to a path relative to the HTML file, so the built page carries no
+ *    builder path. merge-theme.js resolves theme urls to absolute paths because the
+ *    PDF build needs them; only the HTML is rewritten.
+ *
+ * This makes built HTML files self-contained apart from media/ and the fonts.
  *
  * NOTE: SVG <img> -> inline <svg> conversion is handled at the engine level
  *       in marp.config.js. This script inlines raster images the engine missed.
@@ -95,6 +100,20 @@ function inlineImgSrc(html) {
 }
 
 /**
+ * Rewrites url("/abs/path") and url("file:///abs/path") to a path relative to the
+ * HTML file's folder. Skips data: URIs, other protocols and paths that do not exist.
+ */
+function relativizeUrls(html, htmlFile) {
+  const base = path.dirname(htmlFile)
+  return html.replace(/url\("(?:file:\/\/)?(\/[^"]+)"\)/g, (match, abs) => {
+    const filePath = decodeURIComponent(abs)
+    if (!fs.existsSync(filePath)) return match
+    const rel = path.relative(base, filePath).split(path.sep).map(encodeURIComponent).join('/')
+    return `url("${rel}")`
+  })
+}
+
+/**
  * Copies local video files and their stills to <html dir>/media/ (media-wl/
  * for slides-wl.html, so the two variants never empty each other's folder),
  * which it empties first, and rewrites the video src, poster and print still to the
@@ -147,6 +166,7 @@ function main() {
   html = copyMedia(html, htmlFile)
   html = inlineCssAssets(html, themeDir)
   html = inlineImgSrc(html)
+  html = relativizeUrls(html, htmlFile)
 
   fs.writeFileSync(htmlFile, html, 'utf8')
 

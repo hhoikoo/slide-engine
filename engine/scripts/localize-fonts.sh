@@ -4,9 +4,9 @@ set -euo pipefail
 # localize-fonts.sh -- rewrite absolute @font-face urls in a built deck to a path
 # that resolves once the page is served from GitHub Pages.
 #
-# merge-theme.js resolves the theme's relative url("fonts/...") against the theme
-# directory, which is correct for a local file:// render and a dead link once the
-# HTML is copied into public/. Deck pages land at public/{name}/index.html, one
+# The build writes each font url relative to the built HTML (for example
+# ../../../../themes/minimal/fonts/X.woff2), which is correct for a local render and
+# a dead link once the HTML is copied into public/. Deck pages land at public/{name}/index.html, one
 # level below the shared font directory, so ../fonts/ resolves under a project
 # page, a user page, or a custom domain alike. A root-relative /fonts/ would
 # break on a project page.
@@ -40,10 +40,10 @@ done
 
 before="$(grep -c 'url("[^"]*fonts/[^"]*\.woff2")' "${TARGET}" || true)"
 
-# Any absolute or file:// path ending in fonts/<name>.woff2 collapses to the
+# Any absolute, file:// or relative path ending in fonts/<name>.woff2 collapses to the
 # shared directory, whatever theme directory produced it.
 sed -i '' -E \
-  "s#url\(\"(file://)?/[^\"]*/fonts/([^\"/]+\.woff2)\"\)#url(\"${prefix}fonts/\2\")#g" \
+  "s#url\(\"[^\":]*/fonts/([^\"/]+\.woff2)\"\)#url(\"${prefix}fonts/\1\")#g; s#url\(\"file://[^\"]*/fonts/([^\"/]+\.woff2)\"\)#url(\"${prefix}fonts/\1\")#g" \
   "${TARGET}"
 
 after="$(grep -c "url(\"${prefix}fonts/[^\"]*\.woff2\")" "${TARGET}" || true)"
