@@ -128,6 +128,20 @@ def main():
     check("the replaced part does not wait", old.get("data-wait") is None and old.get("data-hold") is None, str(old.attrib))
     check("a part in another place does not wait", all(g.get("data-wait") is None for g in groups(root) if g is not new))
 
+    # a chain of three replacements: the middle one waits for the first and is itself covered by the third,
+    # so it carries data-wait and data-yield (on a step back it returns after the third has left)
+    root, _, _ = merge([[label(80, 200, "one")], [label(80, 200, "two")], [label(80, 200, "three")]])
+    mid = [g for g in groups(root) if g.get("data-at") == "1"][0]
+    check("a middle replacement both waits and yields", mid.get("data-wait") is not None and mid.get("data-yield") is not None, str(mid.attrib))
+    ends = [g for g in groups(root) if g.get("data-at") in ("0", "2")]
+    check("the first yields and the last does not", [g.get("data-yield") is not None for g in sorted(ends, key=lambda g: g.get("data-at"))] == [True, False], str([g.attrib for g in ends]))
+
+    # a replacement that covers only the label of an object (the label runs past the box edge): the box
+    # returns with its label on a step back, in one group
+    root, _, _ = merge([['<rect data-key="k" x="20" y="20" width="120" height="60" fill="#3b6e8f"/>', '<text x="130" y="50" font-size="20" fill="#fff">one</text>'], ['<text x="142" y="50" font-size="20" fill="#fff">two</text>']])
+    olds = [g for g in groups(root) if g.get("data-until") == "1"]
+    check("a covered label and its box yield together", len(olds) == 1 and olds[0].get("data-yield") is not None, str([g.attrib for g in olds]))
+
     # same shape, new paint: the old one holds underneath, nothing waits
     root, _, _ = merge([[rect(20, 20, "#555555")], [rect(20, 20, "#0b62b0")]])
     gs = groups(root)

@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 5 // slides 12 and 13 have one step each
+const SLIDES_AFTER_10 = 8 // slides 12 and 13 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -561,6 +561,52 @@ async function state(page) {
   await page.mouse.click(20, 20)
   check('interactive: keyboard focus draws a ring', ring === 'solid' || ring === 'auto', ring)
 
+  // Three captions in a row (slide 14): the middle one waits and is itself covered. On every back step the
+  // leaving caption starts at once and no two captions show together, including one press over two steps.
+  // Step forward `forward` times, wait for the slide to settle, then press back `presses` times and
+  // sample every frame.
+  const sampleBack = async (forward, presses) => {
+    await page.evaluate(() => { location.hash = '#13' })
+    await wait(500)
+    await page.evaluate(() => { location.hash = '#14'; if (document.activeElement) document.activeElement.blur() })
+    await wait(500)
+    for (let i = 0; i < forward; i++) await page.keyboard.press('ArrowRight')
+    await wait(3500)
+    await page.evaluate(() => {
+      const s = document.querySelector('svg.bespoke-marp-active section')
+      const find = (t) => [...s.querySelectorAll('g.st')].find((g) => g.textContent.trim() === t)
+      const caps = ['One', 'Two', 'Three'].map(find)
+      const op = (e) => Number(getComputedStyle(e).opacity)
+      window.__cap3 = []
+      const t0 = performance.now()
+      const tick = () => {
+        window.__cap3.push({ t: performance.now() - t0, o: caps.map(op), dir: s.getAttribute('data-motion-dir'), step: s.getAttribute('data-step') })
+        if (performance.now() - t0 < 2200) requestAnimationFrame(tick)
+      }
+      tick()
+    })
+    await wait(100)
+    for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowLeft')
+    await wait(2300)
+    const fr = await page.evaluate(() => window.__cap3)
+    const first = fr.find((f) => f.dir === 'back')
+    const frames = first ? fr.slice(fr.indexOf(first)) : []
+    const t1 = frames.length ? frames[0].t : 0
+    let overlap = 0
+    for (const f of frames) for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) overlap = Math.max(overlap, Math.min(f.o[a], f.o[b]))
+    // when a caption first dips below 0.9
+    const start = (i) => { const m = frames.find((f) => f.o[i] < 0.9); return m ? m.t - t1 : null }
+    return { frames: frames.length, overlap, start: [0, 1, 2].map(start), end: frames[frames.length - 1].o, step: frames[frames.length - 1].step }
+  }
+  // [name, forward presses, back presses, leaving captions, caption that must be shown at the end]
+  for (const [name, fwd, presses, leaving, shown] of [['2 to 1', 2, 1, [2], 1], ['1 to 0', 1, 1, [1], 0], ['2 to 0', 2, 2, [1, 2], 0]]) {
+    const r = await sampleBack(fwd, presses)
+    const slow = leaving.filter((i) => r.start[i] === null || r.start[i] > 100)
+    check(`three captions, back ${name}: never two visible`, r.frames > 30 && r.overlap < 0.02, `${r.frames} frames, most overlap ${r.overlap.toFixed(2)}`)
+    check(`three captions, back ${name}: each leaving caption starts at once`, slow.length === 0, `starts ${JSON.stringify(r.start.map((v) => (v === null ? null : Math.round(v))))} ms`)
+    check(`three captions, back ${name}: the earlier caption has returned`, r.end[shown] > 0.98 && r.end.filter((v) => v > 0.02).length === 1, JSON.stringify({ end: r.end, step: r.step }))
+  }
+
   // Print media: every stepped slide at its last step, video swapped for its still.
   await page.emulateMediaType('print')
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
@@ -569,7 +615,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)

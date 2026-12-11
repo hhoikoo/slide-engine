@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" width="900" height="260">
+<rect x="20" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+<g class="st obj" data-at="2" data-tier="0" data-wait="1" style="--i:0;--t:0">
+  <text style="--j:0" class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Three</text>
+</g>
+<g class="st obj" data-at="0" data-until="1" data-tier="0" data-yield="1" style="--i:0;--t:0">
+  <text style="--j:1" class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">One</text>
+</g>
+<g class="st obj" data-at="1" data-until="2" data-tier="0" data-wait="1" data-yield="1" style="--i:0;--t:0">
+  <text style="--j:0" class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">Two</text>
+</g>
+</svg>

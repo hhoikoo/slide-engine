@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" width="900" height="260">
+<rect x="20" y="60" width="140" height="80" rx="10" fill="#3b6e8f"/>
+<text class="cap" x="450" y="230" fill="#ddd" font-size="22" text-anchor="middle">One</text>
+</svg>
