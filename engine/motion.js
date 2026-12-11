@@ -127,6 +127,8 @@ function stepCss(max) {
     for (let s = 0; s < k; s++) {
       hidden.push(`section[data-step="${s}"] [data-at="${k}"]`);
       stagger.push(`section.stagger[data-step="${s}"] g.st[data-at="${k}"] > *`);
+      // a caption that waits on one step back and is itself covered leaves at once, not after its own wait
+      leave.push(`section[data-step="${s}"] [data-at="${k}"][data-yield]`);
     }
     for (let s = k; s <= max; s++) {
       hidden.push(`section[data-step="${s}"] [data-until="${k}"]`);

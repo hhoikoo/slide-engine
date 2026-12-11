@@ -16,6 +16,9 @@ element with the step it appears in:
   data-tier="n"    the same number, for selectors and tests
   data-wait="1"    a replacement: it appears only after the element it
                    replaces has faded out (--m-exit later)
+  data-yield="1"   a part that a replacement covers (the part data-wait
+                   marks): going back a step, it returns only after the
+                   replacement has left, so the two never show together
   data-hold="1"    an element that a same-shape element repaints: it stays
                    until the new one has faded in on top, so the change
                    reads as a colour transition, not a dip
@@ -362,11 +365,11 @@ def objects_of(items, canvas_area=None):
 
 
 class Row:
-    __slots__ = ("line", "at", "until", "hold", "wait", "move", "rep", "pair", "obj", "okey")
+    __slots__ = ("line", "at", "until", "hold", "wait", "yld", "move", "rep", "pair", "obj", "okey")
 
     def __init__(self, line, at, until=None):
         self.line, self.at, self.until = line, at, until
-        self.hold = self.wait = self.rep = False
+        self.hold = self.wait = self.yld = self.rep = False
         self.move = []  # move numbers: a part that arrived by a move can move again
         self.pair = None  # on a held old part: the new part that repaints it
         self.obj = self.okey = None  # the object (box and its text) it belongs to, and that object's identity
@@ -497,8 +500,15 @@ def main(out, files):
             if new.rep or id(new) in moved_now or is_link(new.line):
                 continue
             nb = bbox(new.line)
-            if any(overlap_ratio(nb, bbox(o.line)) > 0.3 for o in olds if not is_link(o.line)):
+            under = [o for o in olds if not is_link(o.line) and overlap_ratio(nb, bbox(o.line)) > 0.3]
+            if under:
                 new.wait = True
+                for o in under:
+                    o.yld = True  # on a step back it returns once the replacement has left
+                    # the rest of that object (a box and its label) returns with it
+                    for r in rows:
+                        if o.okey and not r.hold and r.okey == o.okey and r.until == o.until and r.at == o.at:
+                            r.yld = True
         # the same text leaves one place and arrives at another: a move
         for old in leaving:
             t = text_of(old.line)
@@ -542,7 +552,7 @@ def main(out, files):
             i += 1
             continue
         j = i
-        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].rep == r0.rep and rows[j].pair is r0.pair and rows[j].obj == r0.obj and rows[j].move == r0.move and dval(rows[j]) == dval(r0):
+        while j < len(rows) and rows[j].at == r0.at and rows[j].until == r0.until and rows[j].hold == r0.hold and rows[j].wait == r0.wait and rows[j].yld == r0.yld and rows[j].rep == r0.rep and rows[j].pair is r0.pair and rows[j].obj == r0.obj and rows[j].move == r0.move and dval(rows[j]) == dval(r0):
             j += 1
         run = []
         for r in rows[i:j]:
@@ -621,7 +631,7 @@ def main(out, files):
         attrs = f' class="st {kind}" data-at="{r0.at}"' + (f' data-until="{r0.until}"' if r0.until is not None else "")
         wait = r0.wait
         move = " ".join(next((r.move for r in run if r.move), []))
-        extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (f' data-move="{move}"' if move else "")
+        extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (' data-yield="1"' if r0.yld else "") + (f' data-move="{move}"' if move else "")
         # CSS turns --t into a delay (tier times --m-after-link), so a deck
         # can override it per step without !important.
         to = f";--to:{exit_tier[id(g)]}" if id(g) in exit_tier else ""

@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 5 // slides 12 and 13 have one step each
+const SLIDES_AFTER_10 = 10 // slides 12, 13 and 15 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -211,10 +211,38 @@ async function state(page) {
   check('chain settled: old gone, new shown', c.oldCap.op === 0 && c.oldBox.op === 0 && c.newCap.op === 1 && c.newBox.op === 1 && c.objs.every((o) => o.op === 1), JSON.stringify(c))
   await page.screenshot({ path: path.join(shots, 'chain-end.png') })
 
+  // A step back swaps the two captions: the later step's caption leaves at
+  // once and the earlier step's returns once it has gone. Sampled every frame,
+  // they are never both visible.
+  await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const op = (e) => Number(getComputedStyle(e).opacity)
+    const outgoing = s.querySelector('g.st[data-wait]')
+    const incoming = s.querySelector('g.st[data-until="1"]:not([data-hold])')
+    window.__capBack = []
+    const t0 = performance.now()
+    const tick = () => {
+      window.__capBack.push({ t: performance.now() - t0, out: op(outgoing), inc: op(incoming), dir: s.getAttribute('data-motion-dir') })
+      if (performance.now() - t0 < 1500) requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await page.keyboard.press('ArrowLeft')
+  await wait(1700)
+  const cb = await page.evaluate(() => window.__capBack)
+  const cbStart = cb.findIndex((f) => f.dir === 'back')
+  const cbFrames = cbStart < 0 ? [] : cb.slice(cbStart)
+  const cbBoth = Math.max(...cbFrames.map((f) => Math.min(f.out, f.inc)))
+  const cbOutGone = cbFrames.find((f) => f.out < 0.02)
+  const cbOutMove = cbFrames.find((f) => f.out < 0.9)
+  const cbIncShown = cbFrames[cbFrames.length - 1]
+  check('stepping back: the two captions are never both visible', cbFrames.length > 30 && cbBoth < 0.02, `${cbFrames.length} frames, most overlap ${cbBoth.toFixed(2)}`)
+  check('stepping back: the later caption starts leaving at once', cbOutMove && cbOutMove.t - cbFrames[0].t < 150, cbOutMove ? `${(cbOutMove.t - cbFrames[0].t).toFixed(0)} ms` : 'never')
+  check('stepping back: the earlier caption has returned', cbOutGone && cbIncShown.inc > 0.98 && cbIncShown.out < 0.02, JSON.stringify(cbIncShown))
+
   // A repainted box that a link points at, and whose deck gives it a late delay (data-d), must not blink: from the first
   // frame to the last, the old and the new copy together cover the spot.
-  await page.keyboard.press('ArrowLeft')
-  await wait(1500)
+  await wait(1)
   await page.evaluate(() => {
     const s = document.querySelector('svg.bespoke-marp-active section')
     const op = (e) => Number(getComputedStyle(e).opacity)
@@ -533,6 +561,90 @@ async function state(page) {
   await page.mouse.click(20, 20)
   check('interactive: keyboard focus draws a ring', ring === 'solid' || ring === 'auto', ring)
 
+  // Three captions in a row (slide 14): the middle one waits and is itself covered. On every back step the
+  // leaving caption starts at once and no two captions show together, including one press over two steps.
+  // Step forward `forward` times, wait for the slide to settle, then press back `presses` times and
+  // sample every frame.
+  const sampleBack = async (forward, presses) => {
+    await page.evaluate(() => { location.hash = '#13' })
+    await wait(500)
+    await page.evaluate(() => { location.hash = '#14'; if (document.activeElement) document.activeElement.blur() })
+    await wait(500)
+    for (let i = 0; i < forward; i++) await page.keyboard.press('ArrowRight')
+    await wait(3500)
+    await page.evaluate(() => {
+      const s = document.querySelector('svg.bespoke-marp-active section')
+      const find = (t) => [...s.querySelectorAll('g.st')].find((g) => g.textContent.trim() === t)
+      const caps = ['One', 'Two', 'Three'].map(find)
+      const op = (e) => Number(getComputedStyle(e).opacity)
+      window.__cap3 = []
+      const t0 = performance.now()
+      const tick = () => {
+        window.__cap3.push({ t: performance.now() - t0, o: caps.map(op), dir: s.getAttribute('data-motion-dir'), step: s.getAttribute('data-step') })
+        if (performance.now() - t0 < 2200) requestAnimationFrame(tick)
+      }
+      tick()
+    })
+    await wait(100)
+    for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowLeft')
+    await wait(2300)
+    const fr = await page.evaluate(() => window.__cap3)
+    const first = fr.find((f) => f.dir === 'back')
+    const frames = first ? fr.slice(fr.indexOf(first)) : []
+    const t1 = frames.length ? frames[0].t : 0
+    let overlap = 0
+    for (const f of frames) for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) overlap = Math.max(overlap, Math.min(f.o[a], f.o[b]))
+    // when a caption first dips below 0.9
+    const start = (i) => { const m = frames.find((f) => f.o[i] < 0.9); return m ? m.t - t1 : null }
+    return { frames: frames.length, overlap, start: [0, 1, 2].map(start), end: frames[frames.length - 1].o, step: frames[frames.length - 1].step }
+  }
+  // [name, forward presses, back presses, leaving captions, caption that must be shown at the end]
+  for (const [name, fwd, presses, leaving, shown] of [['2 to 1', 2, 1, [2], 1], ['1 to 0', 1, 1, [1], 0], ['2 to 0', 2, 2, [1, 2], 0]]) {
+    const r = await sampleBack(fwd, presses)
+    const slow = leaving.filter((i) => r.start[i] === null || r.start[i] > 100)
+    check(`three captions, back ${name}: never two visible`, r.frames > 30 && r.overlap < 0.02, `${r.frames} frames, most overlap ${r.overlap.toFixed(2)}`)
+    check(`three captions, back ${name}: each leaving caption starts at once`, slow.length === 0, `starts ${JSON.stringify(r.start.map((v) => (v === null ? null : Math.round(v))))} ms`)
+    check(`three captions, back ${name}: the earlier caption has returned`, r.end[shown] > 0.98 && r.end.filter((v) => v > 0.02).length === 1, JSON.stringify({ end: r.end, step: r.step }))
+  }
+
+  // A keyed box (slide 15) takes a new colour and a new label in one step. On a step back the box must stay
+  // covered: the held old copy and the new copy never leave a gap, and the two labels never show together.
+  await page.evaluate(() => { location.hash = '#14' })
+  await wait(500)
+  await page.evaluate(() => { location.hash = '#15'; if (document.activeElement) document.activeElement.blur() })
+  await wait(500)
+  await page.keyboard.press('ArrowRight')
+  await wait(3500)
+  await page.evaluate(() => {
+    const s = document.querySelector('svg.bespoke-marp-active section')
+    const rects = [...s.querySelectorAll('g.st rect')]
+    const oldBox = rects.find((r) => r.getAttribute('fill') === '#3b6e8f')
+    const newBox = rects.find((r) => r.getAttribute('fill') === '#8f3b4e')
+    const label = (t) => [...s.querySelectorAll('g.st')].find((g) => g.textContent.trim() === t)
+    const [oldLab, newLab] = [label('Draft'), label('Final')]
+    const op = (e) => Number(getComputedStyle(e).opacity)
+    // opacity of the drawn thing: the group and the shape inside it multiply
+    const eff = (e) => op(e) * op(e.closest('g.st'))
+    window.__kb = []
+    const t0 = performance.now()
+    const tick = () => {
+      window.__kb.push({ t: performance.now() - t0, dir: s.getAttribute('data-motion-dir'), ob: eff(oldBox), nb: eff(newBox), ol: op(oldLab), nl: op(newLab) })
+      if (performance.now() - t0 < 2200) requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await wait(100)
+  await page.keyboard.press('ArrowLeft')
+  await wait(2300)
+  const kbAll = await page.evaluate(() => window.__kb)
+  const kbFirst = kbAll.find((f) => f.dir === 'back')
+  const kb = kbFirst ? kbAll.slice(kbAll.indexOf(kbFirst)) : []
+  const kbCover = Math.min(...kb.map((f) => 1 - (1 - f.ob) * (1 - f.nb)))
+  const kbLabels = Math.max(...kb.map((f) => Math.min(f.ol, f.nl)))
+  check('keyed box repaint, step back: the box is always covered', kb.length > 30 && kbCover >= 0.85, `${kb.length} frames, lowest combined opacity ${kbCover.toFixed(2)}`)
+  check('keyed box repaint, step back: the two labels never overlap', kb.length > 30 && kbLabels < 0.02, `most overlap ${kbLabels.toFixed(2)}`)
+  check('keyed box repaint, step back: the old box and label have returned', kb.length > 30 && kb[kb.length - 1].ob > 0.98 && kb[kb.length - 1].nb < 0.02 && kb[kb.length - 1].ol > 0.98 && kb[kb.length - 1].nl < 0.02, JSON.stringify(kb[kb.length - 1]))
+
   // Print media: every stepped slide at its last step, video swapped for its still.
   await page.emulateMediaType('print')
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
@@ -541,7 +653,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
