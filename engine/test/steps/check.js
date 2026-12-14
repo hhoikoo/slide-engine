@@ -1178,12 +1178,12 @@ async function state(page) {
     check('stagger chain: the step ends within 1.6 s', endOf(fr) > 0.5 && endOf(fr) <= 1.6, `last change at ${endOf(fr).toFixed(2)} s`)
   }
   // Slide 22: a text inside a pill that a two-headed arrow joins to a box, all new in one step: the
-  // text and the pill end at full opacity and the text is no later than the pill.
+  // text is shown and the arrow has drawn at the end (only the end state is sampled here).
   {
     const boxes = { pill: [520, 148, 'text'] }
     const fr = await sampleFigure(22, boxes, { AB: 'M180 140 H440' })
     const last = fr[fr.length - 1]
-    check('free text beside a two-headed arrow ends at full opacity', last.box.pill > 0.99 && last.drawn.AB > 0.99, JSON.stringify(last))
+    check('free text beside a two-headed arrow ends shown, arrow drawn', last.box.pill > 0.99 && last.drawn.AB > 0.99, JSON.stringify(last))
   }
   // Slide 19: arrows both ways between two new boxes. Slide 20: a cycle of three.
   {

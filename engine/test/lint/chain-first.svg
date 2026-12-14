@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100" width="400" height="100">
+<g class="st obj" data-at="1" data-tier="0" data-hop="1" style="--i:0;--t:0;--c:0;--d-extra:.8s">
+  <rect x="10" y="20" width="60" height="40"/>
+</g>
+<g class="st link" data-at="1" data-tier="0" data-hop="1" style="--i:1;--t:0;--c:1">
+  <path class="draw" pathLength="1" d="M70 40 L170 40" fill="none" stroke="#ddd"/>
+</g>
+<g class="st obj" data-at="1" data-tier="1" data-hop="1" style="--i:2;--t:1;--c:0">
+  <rect x="170" y="20" width="60" height="40"/>
+</g>
+</svg>

@@ -14,6 +14,9 @@ if any. For a Manim scene it also flags:
   other objects stay on screen passes.
 A line that says "# lint: ok" is exempt from the two rules above.
 A poster is flagged when almost nothing in it is drawn.
+A merged figure (.svg) is checked for one thing only, and the CSS rules below do not
+apply to it: a box of a chain whose data-d delay is longer than that of a link
+touching it. See svg_findings.
 For CSS it flags a rule that overrides the engine's delays: transition-delay
 on a stepped part, or --d on parts of every step. See css_findings.
 """
@@ -144,32 +147,84 @@ def css_findings(src):
     return out
 
 
+def _nums(txt):
+    return [float(x) for x in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", txt)]
+
+
+def _shape_box(tag):
+    """Bounding box (x0, y0, x1, y1) of a rect, circle, ellipse or path tag, or None."""
+    name = re.match(r"<(\w+)", tag).group(1)
+    def attr(n):
+        m = re.search(r'\s' + n + r'="(-?[\d.]+)', tag)
+        return float(m.group(1)) if m else None
+    if name == "rect" and None not in (attr("x"), attr("y"), attr("width"), attr("height")):
+        return (attr("x"), attr("y"), attr("x") + attr("width"), attr("y") + attr("height"))
+    if name in ("circle", "ellipse") and attr("cx") is not None and attr("cy") is not None:
+        rx = attr("rx") if attr("rx") is not None else attr("r") or 0
+        ry = attr("ry") if attr("ry") is not None else attr("r") or 0
+        return (attr("cx") - rx, attr("cy") - ry, attr("cx") + rx, attr("cy") + ry)
+    if name == "path":
+        d = re.search(r'\sd="([^"]*)"', tag)
+        n = _nums(d.group(1)) if d else []
+        if len(n) >= 4:
+            xs, ys = n[0::2], n[1::2]
+            return (min(xs), min(ys), max(xs), max(ys))
+    return None
+
+
+def _link_ends(tag):
+    """First and last point of a link path (M, L, H, V and C taken as written, absolute)."""
+    d = re.search(r'\sd="([^"]*)"', tag)
+    if not d:
+        return []
+    x = y = None
+    first = None
+    for cmd, args in re.findall(r"([MLHVCQSTAmlhvcqsta])([^MLHVCQSTAmlhvcqsta]*)", d.group(1)):
+        n = _nums(args)
+        if cmd.upper() == "H" and n and y is not None:
+            x = n[-1]
+        elif cmd.upper() == "V" and n and x is not None:
+            y = n[-1]
+        elif len(n) >= 2:
+            x, y = n[-2], n[-1]
+        if first is None and x is not None and y is not None:
+            first = (x, y)
+    return [first, (x, y)] if first and x is not None else []
+
+
 def svg_findings(src):
-    """A merged figure whose deck delay (--d-extra, from data-d) puts a box of a chain after the head of the link into it.
+    """A merged figure whose deck delay (--d-extra, from data-d) starts a box of a chain after a link that touches it.
 
     In a link graph (data-hop) a box is timed to be solid as the head of the link
-    into it lands, one pace after the box before it. A box with a delay of its own
-    that the link into it does not carry starts fading after that head. The link
-    into a box is the link group of the same step one tier below it; a delay on
-    the box that is not matched by the same delay on that link is flagged.
+    into it lands, and the link out of it starts a lead after it has begun to
+    fade in. A box with a delay of its own that a link touching it does not carry
+    starts after that head lands, or the link leaves it while it is empty. A link
+    touches a box when one of its two ends lies within 6 units of a shape of the
+    box (read from rect, circle, ellipse and path attributes, so the box's outline
+    is approximate for curved paths). A group of text alone (a label that follows
+    its link) has no shape and is not a box: a delay on a label is deliberate.
     """
     groups = []
-    for m in re.finditer(r"<g\b[^>]*\bdata-hop=[^>]*>", src):
-        tag = m.group(0)
+    for m in re.finditer(r"(<g\b[^>]*\bdata-hop=[^>]*>)(.*?)</g>", src, re.S):
+        tag, body = m.group(1), m.group(2)
         at = re.search(r'data-at="(\d+)"', tag)
         cls = re.search(r'class="([^"]*)"', tag)
         style = re.search(r'style="([^"]*)"', tag)
         if not (at and cls and style):
             continue
-        var = lambda n: (lambda v: float(v.group(1)) if v else 0.0)(re.search(r"--" + n + r":\s*(-?[\d.]+)s?\b", style.group(1)))
-        groups.append((src.count("\n", 0, m.start()) + 1, at.group(1), "link" in cls.group(1).split(), var("t"), var("d-extra")))
+        extra = re.search(r"--d-extra:\s*(-?[\d.]+)s?\b", style.group(1))
+        shapes = [b for b in (_shape_box(t) for t in re.findall(r"<(?:rect|circle|ellipse|path)\b[^>]*>", body)) if b]
+        ends = [e for t in re.findall(r"<path\b[^>]*>", body) for e in _link_ends(t)]
+        groups.append(dict(line=src.count("\n", 0, m.start()) + 1, at=at.group(1), link="link" in cls.group(1).split(),
+                           extra=float(extra.group(1)) if extra else 0.0, shapes=shapes, ends=ends))
     out = []
-    for line, at, is_link, t, extra in groups:
-        if is_link or extra <= 0:
+    for g in groups:
+        if g["link"] or g["extra"] <= 0 or not g["shapes"]:
             continue
-        into = [e for _, a, lk, tt, e in groups if lk and a == at and tt == t - 1]
-        if into and extra > max(into) + 1e-9:
-            out.append((line, f"data-d of {extra:g}s on a box of a chain starts it after the head of the link into it (that link carries {max(into):g}s): give the link the same data-d, or drop it"))
+        touching = [l["extra"] for l in groups if l["link"] and l["at"] == g["at"] and any(
+            b[0] - 6 <= e[0] <= b[2] + 6 and b[1] - 6 <= e[1] <= b[3] + 6 for e in l["ends"] for b in g["shapes"])]
+        if touching and g["extra"] > min(touching) + 1e-9:
+            out.append((g["line"], f"data-d of {g['extra']:g}s on a box of a chain starts it after a link that touches it (that link carries {min(touching):g}s): give the link the same data-d, or drop it"))
     return out
 
 
