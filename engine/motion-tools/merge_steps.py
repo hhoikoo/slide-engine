@@ -831,16 +831,28 @@ def main(out, files):
     # is left out of the sum: that wait is the deck's own.
     BUDGET, DRAW, FADE, EXIT = 1.55, 0.7, 0.45, 0.27  # 1.55: a margin under the 1.6 s limit of docs/motion.md
     squeeze = {}  # step -> factor below 1
+    # The exit wait of a waiting box is not scaled (CSS adds --m-exit as it is), so below
+    # EXIT / PACE the box would start after the boxes and the link that follow it. A step with
+    # a waiting chain box therefore never goes under that factor.
+    FLOOR = EXIT / PACE
     for at in range(n):
         f = 1.0
+        waiting = False
         for g in groups:
             if g[0] == "static" or g[1][0].at != at or id(g) not in lead or dval(g[1][0]):
                 continue
             k, c = tier[id(g)]
             base = k * PACE + c * LEAD
+            waiting = waiting or bool(g[1][0].wait)
             avail = BUDGET - (DRAW if is_connector(g[1][0].line) else FADE) - (EXIT if g[1][0].wait else 0)
             if base > 0 and avail > 0:
                 f = min(f, avail / base)
+        if waiting and f < FLOOR:
+            f = FLOOR
+            late = max((EXIT if g[1][0].wait else 0) + (DRAW if is_connector(g[1][0].line) else FADE) + (tier[id(g)][0] * PACE + tier[id(g)][1] * LEAD) * f
+                       for g in groups if g[0] != "static" and g[1][0].at == at and id(g) in lead and not dval(g[1][0]))
+            if late > BUDGET:
+                warnings.append(f"merge_steps: step {at}: a chain with a box that waits for a part to leave cannot be compressed below {FLOOR:.3f} and then ends at {late:.2f} s; split the step")
         if f < 1:
             squeeze[at] = f
             if f * PACE < 0.045:

@@ -474,6 +474,26 @@ def main():
     root, _, err = merge(chain(40))
     check("a chain too long to read warns", "less than 45 ms" in err, err.strip()[:120])
 
+    # A box that waits for an old part to leave: CSS adds the exit wait unscaled, so the step's factor
+    # may not go below EXIT / PACE, or later boxes and the link out of the waiting box start first.
+    ell = '<ellipse cx="560" cy="50" rx="60" ry="30" fill="#3b6e8f"/>'
+    root, _, err = merge([[ell], chain(9)[1]])  # box 5 (x 920) sits where the ellipse was
+    pv = lambda g, n: int(re.search(rf"--{n}:(-?\d+)", g.get("style")).group(1))
+
+    def start(g):
+        st = g.get("style")
+        pc, ld = float(re.search(r"--m-pace:([\d.]+)s", st).group(1)), float(re.search(r"--m-lead:([\d.]+)s", st).group(1))
+        return pv(g, "t") * pc + pv(g, "c") * ld + (0.27 if g.get("data-wait") is not None else 0)
+    hop = [g for g in groups(root) if g.get("data-hop") and g.get("data-at") == "1"]
+    wb = [g for g in hop if g.get("data-wait") is not None]
+    check("a chain box over an old part waits", len(wb) == 1, str([g.attrib for g in hop][:3]))
+    fac = {round(float(re.search(r"--m-pace:([\d.]+)s", g.get("style")).group(1)) / 0.4, 3) for g in hop}
+    check("a step with a waiting chain box keeps its factor at 0.675 or more", len(fac) == 1 and min(fac) >= 0.675 - 1e-3, str(fac))
+    after = [g for g in hop if g.get("class") == "st obj" and pv(g, "t") > pv(wb[0], "t")]  # the boxes after it
+    check("later boxes start no earlier than the waiting box", all(start(g) >= start(wb[0]) - 1e-6 for g in after), str(sorted(round(start(g), 3) for g in after)) + f" wait {start(wb[0]):.3f}")
+    late = max(start(g) + (0.7 if g.get("class") == "st link" else 0.45) for g in hop)
+    check("the step ends within 1.6 s or warns that it cannot", late <= 1.6 or "cannot be compressed" in err, f"{late:.3f} {err.strip()[:100]}")
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 

@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 30 // slides 12, 13 and 15 to 25 have one step each, slide 14 has two
+const SLIDES_AFTER_10 = 32 // slides 12, 13 and 15 to 26 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -655,7 +655,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -1249,6 +1249,21 @@ async function state(page) {
       const d = shownAt[3], fan = ['X', 'Y', 'Z'].map((k) => firstAt(fr, (f) => f.box[k], 0.5))
       check('chain of five links with a fan-out: the fanned boxes come after the box they leave', fan.every((t) => t !== null && t > d), JSON.stringify({ D: d, fan }))
     })
+  }
+
+  // Slide 26: a chain of nine links where box E replaces an ellipse from the step before. The exit wait
+  // of E is not scaled, so the step's factor may not go under 0.27 / 0.4: the boxes after E must not
+  // start before E does, which the unscaled wait would cause at a smaller factor. The step cannot
+  // fit 1.6 s then; merge_steps.py warns and the figure's end is not checked.
+  {
+    const L = 'ABCDEFGHIJ'.split('')
+    const boxes = Object.fromEntries(L.map((k, i) => [k, [20 + i * 90, 100]]))
+    const links = Object.fromEntries(L.slice(1).map((k, i) => [L[i] + k, `M${20 + i * 90 + 50} 130 L${20 + (i + 1) * 90} 130`]))
+    const fr = await sampleFigure(26, boxes, links)
+    const first = (k) => firstAt(fr, (f) => f.box[k], 0.01)
+    const shownAt = L.map((k) => first(k))
+    // at the floor factor the next box starts with the waiting one (one pace equals the exit wait), never before
+    check('chain with a waiting box: every box shows, and none after it starts before it', shownAt.every((t) => t !== null) && shownAt.slice(5).every((t, i, a) => t >= shownAt[4] - 0.03 && (i === 0 || a[i - 1] <= t)), JSON.stringify(shownAt))
   }
 
   // record.cjs: a component with a demo path is driven through it; one
