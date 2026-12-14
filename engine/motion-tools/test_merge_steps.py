@@ -441,6 +441,12 @@ def main():
         check("the hash seed test input has moves", moves >= 6, str(moves))
         check("merged bytes, stub and warnings are the same under six hash seeds", all(o == outs[0] for o in outs))
 
+    # a label inside an inner box that no link touches stays on the old timing, though the frame around it is linked
+    frame = '<rect x="300" y="20" width="300" height="200" fill="none" stroke="#999"/>'
+    inner = '<rect data-key="inner" x="400" y="80" width="100" height="60" fill="#3b6e8f"/>'
+    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), arrow(140, 50, 300, 50), frame, inner, rect(20, 400), label(450, 115, "in")]])
+    check("a label inside an unlinked inner box does not follow the frame around it", tm(group_with(root, "text", y="115")) == tm(group_with(root, "rect", x="400")), str((tm(group_with(root, "text", y="115")), tm(group_with(root, "rect", x="400")))))
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 

@@ -812,12 +812,13 @@ def main(out, files):
                 continue
             hosts = []
             for h in mine:
-                if h[0] != "obj" or id(h) not in placed or h is g:
+                if h[0] != "obj" or h is g:
                     continue
                 for hb in box[id(h)]:
                     if all(hb[0] <= (b[0] + b[2]) / 2 <= hb[2] and hb[1] <= (b[1] + b[3]) / 2 <= hb[3] for b in box[id(g)]):
                         hosts.append(((hb[2] - hb[0]) * (hb[3] - hb[1]), gi[id(h)], id(h)))
-            if hosts:
+            # the smallest box around the label, linked or not; its timing is copied only when it is placed
+            if hosts and min(hosts)[2] in placed:
                 placed[id(g)] = placed[min(hosts)[2]]
         for g in mine:
             if id(g) in placed:
