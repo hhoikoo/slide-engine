@@ -62,6 +62,11 @@ theme = os.path.join(HERE, "..", "..", "themes", "minimal", "theme.css")
 rc, out = lint(theme)
 check("the house theme's own delay rules are not flagged", "--d-extra" not in out and "transition-delay" not in out, out)
 
+rc, out = lint(os.path.join(FIX, "chain-late.svg"))
+check("a box of a chain whose data-d starts it after the head of its link is flagged", rc == 1 and "chain-late.svg:8" in out and "after the head" in out, out)
+check("a chain on its pace passes", lint(os.path.join(FIX, "chain-on-pace.svg"))[0] == 0)
+check("a box and its link carrying the same data-d pass", lint(os.path.join(FIX, "chain-shifted.svg"))[0] == 0)
+
 rc, out = lint("/nonexistent/poster.png")
 check("a missing poster is a finding, not a crash", rc == 1 and "Traceback" not in out and "cannot read" in out, out)
 

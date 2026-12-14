@@ -144,6 +144,35 @@ def css_findings(src):
     return out
 
 
+def svg_findings(src):
+    """A merged figure whose deck delay (--d-extra, from data-d) puts a box of a chain after the head of the link into it.
+
+    In a link graph (data-hop) a box is timed to be solid as the head of the link
+    into it lands, one pace after the box before it. A box with a delay of its own
+    that the link into it does not carry starts fading after that head. The link
+    into a box is the link group of the same step one tier below it; a delay on
+    the box that is not matched by the same delay on that link is flagged.
+    """
+    groups = []
+    for m in re.finditer(r"<g\b[^>]*\bdata-hop=[^>]*>", src):
+        tag = m.group(0)
+        at = re.search(r'data-at="(\d+)"', tag)
+        cls = re.search(r'class="([^"]*)"', tag)
+        style = re.search(r'style="([^"]*)"', tag)
+        if not (at and cls and style):
+            continue
+        var = lambda n: (lambda v: float(v.group(1)) if v else 0.0)(re.search(r"--" + n + r":\s*(-?[\d.]+)s?\b", style.group(1)))
+        groups.append((src.count("\n", 0, m.start()) + 1, at.group(1), "link" in cls.group(1).split(), var("t"), var("d-extra")))
+    out = []
+    for line, at, is_link, t, extra in groups:
+        if is_link or extra <= 0:
+            continue
+        into = [e for _, a, lk, tt, e in groups if lk and a == at and tt == t - 1]
+        if into and extra > max(into) + 1e-9:
+            out.append((line, f"data-d of {extra:g}s on a box of a chain starts it after the head of the link into it (that link carries {max(into):g}s): give the link the same data-d, or drop it"))
+    return out
+
+
 def png_opaque_share(path):
     """Share of pixels that are drawn: alpha above 16 for RGBA, not the corner colour otherwise."""
     data = open(path, "rb").read()
@@ -207,6 +236,11 @@ def main(paths):
         except OSError as error:
             print(f"{p}: cannot read the file ({error.strerror or error})")
             bad += 1
+            continue
+        if p.endswith(".svg"):
+            for line, msg in svg_findings(src):
+                print(f"{p}:{line}: {msg}")
+                bad += 1
             continue
         rules = PY_RULES if p.endswith(".py") else CSS_RULES
         if p.endswith(".py") and ("house_style" in p or "house_math" in p):

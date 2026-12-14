@@ -835,11 +835,14 @@ section.references ul > li::before {
   --ease-move: cubic-bezier(.6, 0, .2, 1); /* slow start, decisive landing */
 }
 
-/* Order inside a step. merge_steps.py sets --t to the depth of a part in the
-   step's connector graph: new parts are 0, a link that joins them is 1, a link
-   that leaves a part another link points at is 2, and so on. Each tier waits
-   one link-draw for the one before, so an arrowhead never lands on, or leaves,
-   a part that is not there yet. A caption comes after the caption it replaces has left.
+/* Order inside a step. merge_steps.py sets --t on each part of the step's
+   connector graph. A part of a link graph (data-hop) carries --t in paces and
+   --c in leads: a new box starts fading one pace after the box before it, so
+   it is solid as the link into it lands, and a link leaves a lead after the
+   part it leaves has begun to fade in. --m-after-link times only the parts no
+   link touches (tiers: a caption or value, one link-draw after the step's
+   start when the step has links). A caption comes after the caption it
+   replaces has left.
    --d-extra is the deck's own addition: a part that must come later than its
    tier sets --d-extra on itself (for example from its data-d), and it adds to
    the tier and wait delays instead of replacing them. Do not set --d or
@@ -874,6 +877,12 @@ section.stagger[data-steps] g.st[data-at]:not([data-until]) { opacity: 1; }
 section.stagger[data-steps] g.st[data-at] > * {
   transition: opacity var(--m-fade) var(--ease-fade)
     var(--m-st-delay, calc(var(--d, 0s) + var(--j, 0) * var(--m-stagger)));
+}
+/* A part of a link graph (data-hop) takes no reading-order offset: its pace
+   already puts each box as the link into it draws, and an offset on the box
+   alone would leave it faint when the head lands. */
+section.stagger[data-steps] g.st[data-hop][data-at] > * {
+  transition: opacity var(--m-fade) var(--ease-fade) var(--m-st-delay, var(--d, 0s));
 }
 
 /* --------------------------------------------------------------
