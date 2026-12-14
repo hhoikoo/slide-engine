@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 26 // slides 12, 13 and 15 to 23 have one step each, slide 14 has two
+const SLIDES_AFTER_10 = 30 // slides 12, 13 and 15 to 25 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -655,7 +655,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -1124,14 +1124,14 @@ async function state(page) {
           for (const [k, e] of Object.entries(bx)) f.box[k] = eff(e)
           for (const [k, e] of ln) f.drawn[k] = Math.min(1 - parseFloat(getComputedStyle(e).strokeDashoffset || '0'), eff(e))
           window.__fr.push(f)
-          if (performance.now() - T < 3500) requestAnimationFrame(tick)
+          if (performance.now() - T < 6000) requestAnimationFrame(tick)
         }
         tick()
       }
     }, boxes, links)
     await pg.evaluate(() => window.__frStart())
     await pg.keyboard.press('ArrowRight')
-    await wait(3800)
+    await wait(6300)
     const fr = await pg.evaluate(() => window.__fr)
     await pg.close()
     return fr
@@ -1212,6 +1212,43 @@ async function state(page) {
     const end = endOf(fr)
     check('cycle of three: each arrowhead lands on a box at opacity >= 0.5', land.every((l) => l.landedAt !== null && l.targetOpacity >= 0.5), JSON.stringify(land))
     check('cycle of three: the step ends within 1.6 s', end > 0.5 && end <= 1.6, `last change at ${end.toFixed(2)} s`)
+  }
+
+
+  // Long chains (slides 24 and 25): the engine shortens the step's pace and lead so the whole
+  // step ends within 1.6 s, and keeps the rules of a short chain. Per frame: every arrowhead lands on
+  // a box at opacity >= 0.5, the chain's boxes reveal one after another in chain order, no link
+  // starts drawing before the box it leaves has begun to appear, and the step ends within 1.6 s.
+  function longChain(name, fr, chain, hops, others) {
+    const land = landings(fr, Object.fromEntries(hops.map(([k, , to]) => [k, to])))
+    const shownAt = chain.map((k) => firstAt(fr, (f) => f.box[k], 0.5))
+    const first = (get) => firstAt(fr, get, 0.01)
+    const early = hops.filter(([k, from]) => { const a = first((f) => f.drawn[k]), b = first((f) => f.box[from]); return a === null || b === null || a < b })
+    const end = endOf(fr)
+    check(`${name}: each arrowhead lands on a box at opacity >= 0.5`, fr.length > 100 && land.every((l) => l.landedAt !== null && l.targetOpacity >= 0.5), JSON.stringify(land))
+    check(`${name}: the chain's boxes reveal one after another`, shownAt.every((t) => t !== null) && shownAt.every((t, i) => i === 0 || shownAt[i - 1] < t), JSON.stringify(shownAt))
+    check(`${name}: no link starts before the box it leaves has begun to appear`, early.length === 0, JSON.stringify(early.map((h) => h[0])))
+    check(`${name}: the step ends within 1.6 s`, end > 0.5 && end <= 1.6, `${fr.length} frames, last change at ${end.toFixed(2)} s`)
+    check(`${name}: everything is shown at the end`, Object.values(fr[fr.length - 1].box).every((o) => o > 0.99) && Object.values(fr[fr.length - 1].drawn).every((o) => o > 0.99), JSON.stringify(fr[fr.length - 1]))
+    if (others) others(shownAt)
+  }
+  {
+    const L = 'ABCDEFGHIJ'.split('')
+    const boxes = Object.fromEntries(L.map((k, i) => [k, [20 + i * 90, 100]]))
+    const links = Object.fromEntries(L.slice(1).map((k, i) => [L[i] + k, `M${20 + i * 90 + 50} 130 L${20 + (i + 1) * 90} 130`]))
+    const fr = await sampleFigure(24, boxes, links)
+    longChain('chain of nine links', fr, L, L.slice(1).map((k, i) => [L[i] + k, L[i], k]))
+  }
+  {
+    const C = 'ABCDEF'.split('')
+    const boxes = Object.fromEntries(C.map((k, i) => [k, [20 + i * 90, 40]]).concat([['X', [200, 220]], ['Y', [380, 220]], ['Z', [560, 220]]]))
+    const links = Object.fromEntries(C.slice(1).map((k, i) => [C[i] + k, `M${20 + i * 90 + 50} 70 L${20 + (i + 1) * 90} 70`]).concat([['DX', 'M315 100 L225 220'], ['DY', 'M315 100 L405 220'], ['DZ', 'M315 100 L585 220']]))
+    const fr = await sampleFigure(25, boxes, links)
+    const hops = C.slice(1).map((k, i) => [C[i] + k, C[i], k]).concat([['DX', 'D', 'X'], ['DY', 'D', 'Y'], ['DZ', 'D', 'Z']])
+    longChain('chain of five links with a fan-out', fr, C, hops, (shownAt) => {
+      const d = shownAt[3], fan = ['X', 'Y', 'Z'].map((k) => firstAt(fr, (f) => f.box[k], 0.5))
+      check('chain of five links with a fan-out: the fanned boxes come after the box they leave', fan.every((t) => t !== null && t > d), JSON.stringify({ D: d, fan }))
+    })
   }
 
   // record.cjs: a component with a demo path is driven through it; one

@@ -447,6 +447,33 @@ def main():
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), arrow(140, 50, 300, 50), frame, inner, rect(20, 400), label(450, 115, "in")]])
     check("a label inside an unlinked inner box does not follow the frame around it", tm(group_with(root, "text", y="115")) == tm(group_with(root, "rect", x="400")), str((tm(group_with(root, "text", y="115")), tm(group_with(root, "rect", x="400")))))
 
+    # A chain too long for the step budget gets a shorter pace and lead on every part of the step;
+    # a chain that fits keeps the house timing and carries no override.
+    def chain(n):
+        body = []
+        for i in range(n + 1):
+            body.append(rect(20 + i * 180, 20))
+            if i < n:
+                body.append(arrow(140 + i * 180, 50, 20 + (i + 1) * 180, 50))
+        return [[], body]
+    pace = lambda root: sorted({re.search(r"--m-pace:([\d.]+)s", g.get("style")).group(1) for g in groups(root) if "--m-pace" in g.get("style")})
+    root, _, _ = merge(chain(2))
+    check("a chain of two links keeps the house timing", not pace(root) and "--m-pace" not in ET.tostring(root, encoding="unicode"))
+    root, _, err = merge(chain(9))
+    p9 = pace(root)
+    check("a chain of nine links gets one shorter pace on every part", len(p9) == 1 and 0.045 < float(p9[0]) < 0.2 and all("--m-pace" in g.get("style") for g in groups(root)), str(p9))
+    ends = []
+    for g in groups(root):
+        st = g.get("style")
+        k, c = int(re.search(r"--t:(-?\d+)", st).group(1)), int(re.search(r"--c:(-?\d+)", st).group(1))
+        pc, ld = float(re.search(r"--m-pace:([\d.]+)s", st).group(1)), float(re.search(r"--m-lead:([\d.]+)s", st).group(1))
+        ends.append(k * pc + c * ld + (0.7 if g.get("class") == "st link" else 0.45))
+    check("the step then ends within 1.6 s", max(ends) <= 1.6, f"{max(ends):.3f}")
+    boxes = [float(re.search(r"--t:(\d+)", group_with(root, "rect", x=str(20 + i * 180)).get("style")).group(1)) for i in range(10)]
+    check("its boxes keep their order", boxes == sorted(set(boxes)) and len(boxes) == 10, str(boxes))
+    root, _, err = merge(chain(40))
+    check("a chain too long to read warns", "less than 45 ms" in err, err.strip()[:120])
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+<rect x="20" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="45" y="138" fill="#fff" font-size="22" text-anchor="middle">A</text>
+<path d="M70 130 L110 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="110" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="135" y="138" fill="#fff" font-size="22" text-anchor="middle">B</text>
+<path d="M160 130 L200 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="200" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="225" y="138" fill="#fff" font-size="22" text-anchor="middle">C</text>
+<path d="M250 130 L290 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="290" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="315" y="138" fill="#fff" font-size="22" text-anchor="middle">D</text>
+<path d="M340 130 L380 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="380" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="405" y="138" fill="#fff" font-size="22" text-anchor="middle">E</text>
+<path d="M430 130 L470 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="470" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="495" y="138" fill="#fff" font-size="22" text-anchor="middle">F</text>
+<path d="M520 130 L560 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="560" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="585" y="138" fill="#fff" font-size="22" text-anchor="middle">G</text>
+<path d="M610 130 L650 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="650" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="675" y="138" fill="#fff" font-size="22" text-anchor="middle">H</text>
+<path d="M700 130 L740 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="740" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="765" y="138" fill="#fff" font-size="22" text-anchor="middle">I</text>
+<path d="M790 130 L830 130" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="830" y="100" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="855" y="138" fill="#fff" font-size="22" text-anchor="middle">J</text>
+</svg>

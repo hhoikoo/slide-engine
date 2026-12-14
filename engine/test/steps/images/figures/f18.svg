@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+<g class="st obj" data-at="1" data-tier="0" data-hop="1" style="--i:0;--t:0;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:0" x="20" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:1" x="45" y="78" fill="#fff" font-size="22" text-anchor="middle">A</text>
+</g>
+<g class="st link" data-at="1" data-tier="0" data-hop="1" style="--i:1;--t:0;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:2" class="draw" pathLength="1" d="M70 70 L110 70" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="1" data-hop="1" style="--i:2;--t:1;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:3" x="110" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:4" x="135" y="78" fill="#fff" font-size="22" text-anchor="middle">B</text>
+</g>
+<g class="st link" data-at="1" data-tier="1" data-hop="1" style="--i:3;--t:1;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:5" class="draw" pathLength="1" d="M160 70 L200 70" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="2" data-hop="1" style="--i:4;--t:2;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:6" x="200" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:7" x="225" y="78" fill="#fff" font-size="22" text-anchor="middle">C</text>
+</g>
+<g class="st link" data-at="1" data-tier="2" data-hop="1" style="--i:5;--t:2;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:8" class="draw" pathLength="1" d="M250 70 L290 70" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="3" data-hop="1" style="--i:6;--t:3;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:9" x="290" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:10" x="315" y="78" fill="#fff" font-size="22" text-anchor="middle">D</text>
+</g>
+<g class="st link" data-at="1" data-tier="3" data-hop="1" style="--i:7;--t:3;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:11" class="draw" pathLength="1" d="M340 70 L380 70" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="4" data-hop="1" style="--i:8;--t:4;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:12" x="380" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:13" x="405" y="78" fill="#fff" font-size="22" text-anchor="middle">E</text>
+</g>
+<g class="st link" data-at="1" data-tier="4" data-hop="1" style="--i:9;--t:4;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:14" class="draw" pathLength="1" d="M430 70 L470 70" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="5" data-hop="1" style="--i:10;--t:5;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:15" x="470" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:16" x="495" y="78" fill="#fff" font-size="22" text-anchor="middle">F</text>
+</g>
+<g class="st link" data-at="1" data-tier="3" data-hop="1" style="--i:11;--t:3;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:17" class="draw" pathLength="1" d="M315 100 L225 220" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="4" data-hop="1" style="--i:14;--t:4;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:20" x="200" y="220" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:23" x="225" y="258" fill="#fff" font-size="22" text-anchor="middle">X</text>
+</g>
+<g class="st link" data-at="1" data-tier="3" data-hop="1" style="--i:12;--t:3;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:18" class="draw" pathLength="1" d="M315 100 L405 220" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="4" data-hop="1" style="--i:15;--t:4;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:21" x="380" y="220" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:24" x="405" y="258" fill="#fff" font-size="22" text-anchor="middle">Y</text>
+</g>
+<g class="st link" data-at="1" data-tier="3" data-hop="1" style="--i:13;--t:3;--c:1;--m-pace:0.1943s;--m-lead:0.0729s">
+  <path style="--j:19" class="draw" pathLength="1" d="M315 100 L585 220" fill="none" stroke="#ddd" stroke-width="3"/>
+</g>
+<g class="st obj" data-at="1" data-tier="4" data-hop="1" style="--i:16;--t:4;--c:0;--m-pace:0.1943s;--m-lead:0.0729s">
+  <rect style="--j:22" x="560" y="220" width="50" height="60" rx="10" fill="#3b6e8f"/>
+  <text style="--j:25" x="585" y="258" fill="#fff" font-size="22" text-anchor="middle">Z</text>
+</g>
+</svg>
