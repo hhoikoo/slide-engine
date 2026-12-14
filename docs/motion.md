@@ -25,7 +25,7 @@ The theme defines these tokens. Use them by name; do not write raw durations or 
 | `--m-move` | 1s | `--ease-move` | `cubic-bezier(.6,0,.2,1)` | something travelling or splitting: slow start, decisive landing |
 | `--m-emph` | .4s | `--ease-fade` | `ease` | colour change on a part already there |
 | `--m-stagger` | 45ms | | | delay between peers (slots of a queue, cells of a table) in reading order |
-| `--m-after-link` | `--m-draw` (.7s) | | | delay before a part that a link points at: the link has finished drawing, so the part never shows before the arrowhead lands |
+| `--m-after-link` | `--m-draw` (.7s) | | | delay of one tier: a link draws one tier after the new parts it joins, so its arrowhead never lands on a part that is not there |
 | `--m-exit` | .27s | | | what a replaced part takes to leave; its replacement waits this long |
 | `--m-ghost` | .3 | | | opacity, not a duration: the old copy of a resent connector (`data-replay`) while the new one draws over it |
 
@@ -33,15 +33,15 @@ A single change takes at most 1.6 s. Overshoot easings (any y value above 1 in `
 
 ## Order inside a step
 
-Cause comes before effect. Within one step, `merge_steps.py` gives each part a tier, its depth in the connector graph of that step. One tier is one `--m-after-link`, so each tier starts when the one before it has finished:
+Within one step, `merge_steps.py` gives each part a tier, its depth in the connector graph of that step. One tier is one `--m-after-link`, so each tier starts when the one before it has finished:
 
-1. Links from parts already on the slide draw first (tier 0).
-2. The parts they point at appear when the line has arrived (tier 1).
-3. A link that leaves a part added in this step draws after that part appears (tier 2), the part it points at follows (tier 3), and so on for a chain of any length.
+1. Parts added in this step appear first (tier 0), and links between parts already on the slide draw at once (tier 0).
+2. A link added in this step draws after the new parts at either end have arrived (tier 1): its head never lands on a part that is not there yet, and it never leaves one that is not there yet.
+3. A link that leaves a part that another link of this step points at draws after that link has landed (tier 2), and so on for a chain of any length.
 
-The lowest tier of a step is 0: if the step's first part is new, it appears at once and its link draws after it. A part that a link points at and that repaints an old one leaves its old copy after the new one has faded in (`--to`, the new part's tier).
+The lowest tier of a step is 0: a step with only links, or only parts, starts at once. A part that a link points at and that repaints an old one is already on the slide, so it keeps its old look until the link has landed and then changes (`--to`, the new part's tier); a link that leaves such a part draws after the repaint.
 
-A part that no link points at waits for the step's links as one tier. A part is never shown before its incoming connector has landed, and a label or value is never shown before what it names.
+A part that no link touches (a label, a value) appears after the last link of the step has drawn, as one tier. A connector is never drawn toward or away from a part that is not there, and a label or value is never shown before what it names.
 
 A replacement waits for what it replaces. The old part leaves in `--m-exit`, and a part that arrives over it (a new caption, a new value in the same place) starts after that. Two captions never overlap. A connector that a step removes leaves in the same short time, so none points at a part that is already empty.
 
@@ -61,7 +61,15 @@ Draw the steps as a series, `fNNa.svg`, `fNNb.svg` and so on, each the whole fig
 python3 engine/motion-tools/merge_steps.py images/figures/fNN.svg images/figures/fNN?.svg
 ```
 
-It marks each element with the step it first appears in (`data-at`), the step it is replaced in (`data-until`), its order in reading direction (`--i`, `--j`), adds `draw` to the class of each solid connector and gives it `pathLength="1"`, and sets the tier of the order above (`data-tier`, and `--t`, which the theme turns into a delay; the engine also reads `data-tier` when `--t` is missing, so a figure merged by an older script keeps its order). An element that leaves and comes back is kept once for each stay. A replacement over a replaced part carries `data-wait`; a repainted part leaves a `data-hold` copy underneath. A dashed connector orders as a link but fades, since its dash pattern cannot also draw it. The motion rules then draw each connector on the step that adds it and show it drawn on later steps. On a slide with class `stagger`, the elements of each merged group arrive one by one in reading order instead of as one group; other `data-at` elements on the slide step as usual. These rules work for any number of steps: the engine writes the ones that need a selector per step for as many steps as the deck uses, and the theme holds the rest. To add a delay of your own to a part, set `--d-extra` on it (for example `section[data-steps] g.st[data-d="1.4"] { --d-extra: 1.4s; }`): the theme adds it to the tier and wait delays, so a replacement still waits for the part it replaces. Do not set `transition-delay`, or `--d` on parts of every step, for this: the rule replaces the tier and wait delays, silently, and `lint.py` flags it. To change one step's delay outright, set `--d` on a step selector, for example `section.f22[data-step="2"] .card[data-tier] { --d: 0s; }`; the tier rules are low in specificity, so no `!important` is needed.
+It marks each element with the step it first appears in (`data-at`), the step it is replaced in (`data-until`), its order in reading direction (`--i`, `--j`), adds `draw` to the class of each solid connector and gives it `pathLength="1"` (what counts as a connector is below), and sets the tier of the order above (`data-tier`, and `--t`, which the theme turns into a delay; the engine also reads `data-tier` when `--t` is missing, so a figure merged by an older script keeps its order). An element that leaves and comes back is kept once for each stay. A replacement over a replaced part carries `data-wait`; a repainted part leaves a `data-hold` copy underneath. A dashed connector orders as a link but fades, since its dash pattern cannot also draw it. The motion rules then draw each connector on the step that adds it and show it drawn on later steps. On a slide with class `stagger`, the elements of each merged group arrive one by one in reading order instead of as one group; other `data-at` elements on the slide step as usual. These rules work for any number of steps: the engine writes the ones that need a selector per step for as many steps as the deck uses, and the theme holds the rest. To add a delay of your own to a part, set `--d-extra` on it (for example `section[data-steps] g.st[data-d="1.4"] { --d-extra: 1.4s; }`): the theme adds it to the tier and wait delays, so a replacement still waits for the part it replaces. Do not set `transition-delay`, or `--d` on parts of every step, for this: the rule replaces the tier and wait delays, silently, and `lint.py` flags it. To change one step's delay outright, set `--d` on a step selector, for example `section.f22[data-step="2"] .card[data-tier] { --d: 0s; }`; the tier rules are low in specificity, so no `!important` is needed.
+
+A connector is a stroked path, line or polyline with `fill="none"` (or no fill, for a line) that joins two parts. An outline that has the same paint is not one, and `merge_steps.py` leaves it as a part that fades in with its step:
+
+- a path with a closed subpath (it ends in `Z`): a box or cylinder outline;
+- a line without an arrowhead (`marker-end` or `marker-start`) whose two ends lie in the same smallest shape and that stays within 5 units of that shape: a cylinder rim, a lock shackle, a bar across a barrier;
+- a line that holds a second element, as an icon does (a shackle and its lock body written on one line).
+
+A loop that leaves its shape, such as an arrow from a box back to itself, and any line with an arrowhead stay connectors. To settle a case the rule gets wrong, set `data-connector="true"` or `data-connector="false"` on the element: it overrides the rule either way. `fill="transparent"` on an outline also keeps it a part, as it did before the rule. A dashed line that is not an outline still orders as a link and fades.
 
 A move cannot come from a diff: the series only says where things end. When the same text leaves one place and arrives at another in one step, `merge_steps.py` warns on stderr, puts `data-move` on both groups and prints a CSS stub with the keyframes and the offset. Treat the warning as a prompt to keep the move or to confirm that the crossfade is meant. To keep it, paste the stub into the deck's `<style>` unchanged. The stub is the only way to write a move: it holds the old part still, then slides the new one in from the old place, and it runs only on the step that makes the move. For example (illustrative), the stub for a job that slides into the worker box on step 2:
 
@@ -166,7 +174,7 @@ The figures named here are illustrative.
 
 | Do | Avoid |
 |---|---|
-| A pipeline: the arrow draws to the right, then the next stage appears at its tip | The stage and its arrow fading in together, or the arrow drawing toward a stage that is not there yet |
+| A pipeline: the next stage appears, then the arrow draws to it | The stage and its arrow fading in together, or the arrow drawing toward a stage that is not there yet |
 | The slots of a queue fill left to right, 45 ms apart | All 16 slots popping in at once, or each slot scaling up from nothing |
 | A job holds at the head of the queue, then slides into the worker | The job fading in already inside the worker, which hides that it moved |
 | A request arrow draws in the direction the request travels | Arrows drawn from the server back to the client |

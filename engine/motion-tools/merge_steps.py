@@ -39,15 +39,19 @@ element with the step it appears in:
 Consecutive new lines of one step are wrapped in one <g class="st"> so a
 box and its label arrive together. Connectors (stroked, unfilled paths and
 lines without a dash pattern) get "draw" added to their class and
-pathLength="1" so CSS can draw them in the direction they point.
+pathLength="1" so CSS can draw them in the direction they point. An outline
+with the same paint is no connector: a closed path, a line without an
+arrowhead whose two ends lie on one shape and that stays close to it (a rim,
+a shackle, a bar), or a line that holds a second element. data-connector="true"
+or "false" on the line overrides this either way.
 
-Tiers follow the graph of one step. A connector that starts in a part
-added in this step waits for that part; a part that a connector ends in
-waits for the connector. The tier of each is one more than the tier of
-the one it waits for, so a chain of any length arrives in order. A part
-with no connector to it waits for the step's connectors, as one tier. The
-lowest tier of a step is 0, so the first part never waits for a link that
-is not there.
+Tiers follow the graph of one step. A new part arrives first (tier 0); a link
+added with a new part at either end draws one tier after it, so its head never
+points at, or leaves, a part that is not there. A link that leaves a part that
+another link of the step points at waits for that link. A link between parts
+already shown is tier 0. A repainted part is already on screen, so it follows
+the link into it. A part no link touches waits for the step's last link, as
+one tier. The lowest tier of a step is 0.
 
 An object is a box with the texts inside it (two or more texts, or a box with
 data-key="name"). It is told from another by that name, not by its place: a new
@@ -141,22 +145,42 @@ def pos(ln):
     return (y or 0) // 40, x or 0  # rows of 40 units, then x
 
 
-def is_link(ln):
-    """Any stroked, unfilled path or line, dashed or not: it orders like a link."""
+TRUE_WORDS, FALSE_WORDS = ("true", "1", "yes"), ("false", "0", "no")
+SHAPES = set()  # stripped lines that look like links but are outline shapes (see classify_shapes)
+
+
+def connector_attr(ln):
+    """The author's word on data-connector: True, False, or None when the line has none."""
+    v = (attr(ln, "data-connector") or "").strip().lower()
+    return True if v in TRUE_WORDS else False if v in FALSE_WORDS else None
+
+
+def stroked_unfilled(ln):
+    """A path, line or polyline that is stroked and not filled, before any shape test."""
     s = ln.strip()
     if not (s.startswith("<path") or s.startswith("<line") or s.startswith("<polyline")):
         return False
     fill = re.search(r'fill="([^"]*)"', s)
-    return (fill is None and not s.startswith("<path")) or (fill and fill.group(1) == "none")
+    return (fill is None and not s.startswith("<path")) or bool(fill and fill.group(1) == "none")
+
+
+def is_link(ln):
+    """Any stroked, unfilled path or line, dashed or not: it orders like a link.
+
+    data-connector="true" makes any stroked path a link, data-connector="false" makes
+    none; without it, a line that classify_shapes found to be an outline shape is none."""
+    s = ln.strip()
+    if not (s.startswith("<path") or s.startswith("<line") or s.startswith("<polyline")):
+        return False
+    over = connector_attr(s)
+    if over is not None:
+        return over
+    return stroked_unfilled(s) and s not in SHAPES
 
 
 def is_connector(ln):
     """A link that can draw itself: solid only, since the draw uses the dash pattern."""
-    s = ln.strip()
-    if not is_link(ln) or "stroke-dasharray" in s:
-        return False
-    fill = re.search(r'fill="([^"]*)"', s)
-    return (fill is None and not s.startswith("<path")) or (fill and fill.group(1) == "none")
+    return is_link(ln) and "stroke-dasharray" not in ln
 
 
 def add_attrs(ln, attrs):
@@ -290,6 +314,52 @@ def ends(ln):
     return a, b
 
 
+def classify_shapes(items, canvas_area=None):
+    """Find the stroked, unfilled lines of one step that outline a shape, not join two parts.
+
+    A connector joins two parts, so it is none of:
+    - a closed path (it has a Z): an outline; or a line that holds a second element, an icon;
+    - a line without an arrowhead (no marker) whose two ends lie in the same smallest
+      box and that stays within 5 units of it: a rim, a shackle, a bar across a barrier. The boxes are the step's filled or
+      stroked shapes, not texts, not other links, and not a background as big as the canvas.
+    data-connector="true" or "false" on the line overrides both tests."""
+    boxes = []
+    for ln in items:
+        s = ln.strip()
+        if not s.startswith(("<rect", "<circle", "<ellipse", "<polygon", "<path", "<image")) or is_link(s) or stroked_unfilled(s):
+            continue
+        b = bbox(s)
+        if b:
+            area = (b[2] - b[0]) * (b[3] - b[1])
+            if not (canvas_area and area >= 0.4 * canvas_area):
+                boxes.append((area, b))
+
+    def home(pt):
+        got = [(a, b) for a, b in boxes if inside(pt, b, 4)]
+        return min(got, key=lambda g: g[0])[1] if got else None
+
+    def leaves(path_box, box):
+        """The path reaches out of the box by more than a rim or a bar does: a loop back to a part."""
+        return path_box[0] < box[0] - 5 or path_box[1] < box[1] - 5 or path_box[2] > box[2] + 5 or path_box[3] > box[3] + 5
+
+    for ln in items:
+        s = ln.strip()
+        if not stroked_unfilled(s) or connector_attr(s) is not None:
+            continue
+        d = attr(s, "d") or ""
+        # a line that holds a second element (an icon: a shackle and its lock body) is one part, not a link
+        if s.startswith("<path") and (re.search(r"[zZ]", d) or len(re.findall(r"<(?:path|line|rect|circle|ellipse|polygon|polyline|text)\b", s)) > 1):
+            SHAPES.add(s)
+            continue
+        if "marker-end=" in s or "marker-start=" in s:
+            continue
+        a, b = ends(s)
+        ha = home(a) if a is not None else None
+        pb = bbox(s)
+        if ha is not None and b is not None and ha == home(b) and pb and not leaves(pb, ha):
+            SHAPES.add(s)
+
+
 def shape_key(ln):
     """The line without its paint: two lines with one key differ only in colour or weight."""
     s = key(ln)
@@ -382,6 +452,10 @@ def main(out, files):
     def canvas_area(head):
         m = re.search(rf'viewBox="\s*{NUM}[ ,]+{NUM}[ ,]+({NUM})[ ,]+({NUM})', " ".join(head))
         return float(m.group(1)) * float(m.group(2)) if m else None
+
+    SHAPES.clear()
+    for h, items, _ in steps:
+        classify_shapes(items, canvas_area(h))
 
     objinfo = [objects_of(items, canvas_area(h)) for h, items, _ in steps]
     keysets = [set(key(l) for l in items) for _, items, _ in steps]
@@ -587,27 +661,49 @@ def main(out, files):
             a, b = edge[id(lg)]
             for og in [g for g in mine if g[0] == "obj"]:
                 ina, inb = any(inside(a, bx, 4) for bx in box[id(og)]), any(inside(b, bx, 6) for bx in box[id(og)])
-                if ina and inb:
+                # a link inside one box of the group is part of that part; a link between two
+                # boxes of a group (new peers drawn together) still joins them
+                if ina and inb and any(inside(a, bx, 4) and inside(b, bx, 6) for bx in box[id(og)]):
                     continue
                 if inb:
                     into.append((lg, og))
                 if ina:
                     outof.append((og, lg))
-        has_in = {id(og) for _, og in into}
+        # A new part arrives before the links that touch it, whichever end it is at, so a
+        # link added with either endpoint starts after both have arrived and its head never
+        # points at empty space. A repainted part is already on screen: it changes colour
+        # after the link into it has landed and before the link out of it starts.
+        attached = {id(og) for _, og in into} | {id(og) for og, _ in outof}
         for g in mine:
-            tier[id(g)] = 0 if g[0] == "link" or g[1][0].rep else (1 if has_link and id(g) not in has_in else 0)
+            tier[id(g)] = 0 if g[0] == "link" or g[1][0].rep or id(g) in attached or not has_link else 1
+        newcomer = lambda og: not og[1][0].rep
         for _ in range(len(mine) + 1):
             changed = False
+
+            def lift(g, t):
+                nonlocal changed
+                if tier[id(g)] < t:
+                    tier[id(g)] = min(t, len(mine))
+                    changed = True
             for lg, og in into:
-                if tier[id(og)] < tier[id(lg)] + 1:
-                    tier[id(og)] = min(tier[id(lg)] + 1, len(mine))
-                    changed = True
+                lift(lg, tier[id(og)] + 1) if newcomer(og) else lift(og, tier[id(lg)] + 1)
             for og, lg in outof:
-                if tier[id(lg)] < tier[id(og)] + 1:
-                    tier[id(lg)] = min(tier[id(og)] + 1, len(mine))
-                    changed = True
+                lift(lg, tier[id(og)] + 1)
+            # a link that leaves a new part draws after the links that point at it
+            for lin, og in into:
+                if newcomer(og):
+                    for og2, lout in outof:
+                        # only a link that leaves the very box another link points at
+                        if og2 is og and lout is not lin and any(inside(edge[id(lin)][1], bx, 6) and inside(edge[id(lout)][0], bx, 4) for bx in box[id(og)]):
+                            lift(lout, tier[id(lin)] + 1)
             if not changed:
                 break
+        # a part no link touches (a label, a caption) waits for the step's links, as one tier
+        if has_link:
+            last_link = max(tier[id(g)] for g in mine if g[0] == "link")
+            for g in mine:
+                if g[0] != "link" and not g[1][0].rep and id(g) not in attached:
+                    tier[id(g)] = min(last_link + 1, len(mine))
         # the lowest tier of a step is 0: nothing waits for a link that is not there
         low = min((tier[id(g)] for g in mine), default=0)
         for g in mine:

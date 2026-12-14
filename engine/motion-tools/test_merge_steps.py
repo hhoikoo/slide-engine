@@ -103,22 +103,31 @@ def main():
         check("one pathLength each, overwritten to 1", all(e.get("pathLength") == "1" for e in links) and len(links) == 4)
         check("no repeated class attribute", all(l.count(' class="') <= 1 for l in text.splitlines()))
 
-    # tiers follow graph depth: A shown, A to B, B to C, C to D
+    # tiers: a new part arrives before the links that touch it; links in a chain draw in turn.
+    # A shown, A to B, B to C, C to D
     root, _, _ = merge([
         [rect(20, 20)],
         [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), arrow(320, 50, 380, 50), rect(380, 20),
          arrow(500, 50, 560, 50), rect(560, 20)],
     ])
     got = [g.get("data-tier") for g in groups(root)]
-    check("a chain gets one tier per hop", sorted(got) == ["0", "1", "2", "3", "4", "5"], str(got))
-    check("a link from a shown part is tier 0", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "0")
-    check("the part it points at is tier 1", group_with(root, "rect", x="200").get("data-tier") == "1")
-    check("the next link waits for that part", group_with(root, "path", d="M320 50 L380 50").get("data-tier") == "2")
-    check("--t carries the tier", "--t:3" in group_with(root, "rect", x="380").get("style"))
+    check("the new parts arrive first, then one link per tier", sorted(got) == ["0", "0", "0", "1", "2", "3"], str(got))
+    check("a link into a new part draws after the part", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
+    check("the new part itself is tier 0", group_with(root, "rect", x="200").get("data-tier") == "0")
+    check("the next link waits for the link into its source", group_with(root, "path", d="M320 50 L380 50").get("data-tier") == "2")
+    check("--t carries the tier", "--t:3" in group_with(root, "path", d="M500 50 L560 50").get("style"))
+    # a link between parts that were already there still draws first
+    root, _, _ = merge([[rect(20, 20), rect(200, 20)], [rect(20, 20), rect(200, 20), arrow(140, 50, 200, 50)]])
+    check("a link between shown parts is tier 0", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "0")
+    # a link from a shown part to a new part, and from a new part to a shown part: both parts first
+    root, _, _ = merge([[rect(20, 20), rect(380, 20)], [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), rect(380, 20), arrow(320, 50, 380, 50)]])
+    check("a new target arrives before its link", group_with(root, "rect", x="200").get("data-tier") == "0" and group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
 
     # a part that no link points at waits for the step's links (one tier)
-    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), rect(20, 120)]])
-    check("an unattached part waits one tier", group_with(root, "rect", y="120").get("data-tier") == "1", str(group_with(root, "rect", y="120").attrib))
+    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 50, 200, 50), rect(200, 20)]])
+    check("an unattached part waits for the links", group_with(root, "rect", y="120").get("data-tier") == "2", str(group_with(root, "rect", y="120").attrib))
+    root, _, _ = merge([[rect(20, 20), rect(200, 20)], [rect(20, 20), rect(200, 20), rect(20, 120), arrow(140, 50, 200, 50)]])
+    check("an unattached part behind a link between shown parts waits one tier", group_with(root, "rect", y="120").get("data-tier") == "1")
 
     # a replacement in the same place waits; the old one leaves
     root, _, _ = merge([[rect(20, 20), label(80, 200, "one")], [rect(20, 20), label(80, 200, "two")]])
@@ -290,11 +299,45 @@ def main():
     root, out, err = merge([[rect(20, 20), dash(1)], [rect(20, 20), dash(2)]])
     check("a replay on a dashed link is ignored", not groups(root), str([g.attrib for g in groups(root)]))
 
+    # outline shapes drawn with fill="none" are no connectors: they fade in with their part
+    body = '<path d="M20,60 V140 A60,10 0 0 0 140,140 V60 A60,10 0 0 0 20,60 Z" fill="#fff" stroke="#111"/>'
+    rim = '<path d="M20,60 A60,10 0 0 0 140,60" fill="none" stroke="#111"/>'
+    shackle = '<path d="M290,50 V46 A6,6 0 0 1 302,46 V50" fill="none" stroke="#111"/>'
+    lock = '<path d="M286,50 H306 V66 H286 Z" fill="#111"/>'
+    bar = '<path d="M60,162 H84" fill="none" stroke="#a00" stroke-width="4"/>'
+    outline = '<path d="M400,20 H480 V80 H400 Z" fill="none" stroke="#111"/>'
+    panel = '<rect x="10" y="10" width="200" height="170" fill="none" stroke="#111"/>'
+    root, _, _ = merge([[panel], [panel, body, rim, lock, shackle, bar, outline]])
+    drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+    check("an outline path with fill none does not draw", drawn == [], str(drawn))
+    check("the rim fades in with the cylinder, in no link group", all(g.get("class") != "st link" for g in groups(root)))
+    # the same two parts joined by an arrow are still joined: a connector without a head, and a marked one
+    two = [rect(20, 20), rect(200, 20)]
+    plain = '<path d="M140 50 L200 50" fill="none" stroke="#ddd"/>'
+    marked = '<path d="M140 80 L200 80" fill="none" stroke="#ddd" marker-end="url(#a)"/>'
+    root, _, _ = merge([two, two + [plain, marked]])
+    drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+    check("connectors between two boxes still draw", sorted(drawn) == ["M140 50 L200 50", "M140 80 L200 80"], str(drawn))
+    # the author's word wins either way, and fill="transparent" keeps working
+    off = '<path data-connector="false" d="M140 50 L200 50" fill="none" stroke="#ddd"/>'
+    on = '<path data-connector="true" d="M20,60 A60,10 0 0 0 140,60" fill="none" stroke="#111"/>'
+    old = '<path d="M140 80 L200 80" fill="transparent" stroke="#ddd"/>'
+    root, _, _ = merge([[panel, body], [panel, body, on, off, old]])
+    drawn = sorted(e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split())
+    check("data-connector=true draws a shape, false stops a link, transparent stays a part", drawn == ["M20,60 A60,10 0 0 0 140,60"], str(drawn))
+    check("data-connector=false is no link in the tiers", all(g.get("class") != "st link" or g.find(NS + "path").get("data-connector") == "true" for g in groups(root)))
+
+    # two new boxes drawn one after the other (one group) and a link between them: the boxes
+    # arrive first, the link draws after, and a part no link touches follows the link
+    root, _, _ = merge([[], [rect(20, 20), rect(200, 20), arrow(140, 50, 200, 50), label(80, 150, "cap")]])
+    check("peers in one group arrive before the link between them", group_with(root, "rect", x="20").get("data-tier") == "0" and group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
+    check("a caption waits for that link", group_with(root, "text").get("data-tier") == "2")
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
     got = sorted(g.get("data-tier") for g in groups(root))
-    check("a new source box is tier 0", got == ["0", "1", "2"], str(got))
-    check("the link from a new box is tier 1", group_with(root, "path", d="M140 150 L200 150").get("data-tier") == "1")
+    check("two new boxes arrive together, then their link", got == ["0", "0", "1"], str(got))
+    check("the link between new boxes is tier 1", group_with(root, "path", d="M140 150 L200 150").get("data-tier") == "1")
 
     # a repainted box that a link points at: the old copy leaves after the new copy's tier
     root, _, _ = merge([[rect(20, 20), rect(300, 20, "#555555")], [rect(20, 20), arrow(140, 50, 300, 50), rect(300, 20, "#c97b2a")]])
