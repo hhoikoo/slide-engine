@@ -805,6 +805,21 @@ def main(out, files):
             else:
                 lg = todo_l.pop(0)
                 place_link(lg)
+        # A free text drawn inside a placed part (a label of a box that is its own group) arrives
+        # with that part: same pace and lead, so it is not faint while the box beside it is solid.
+        for g in mine:
+            if g[0] != "obj" or id(g) in placed or rep(g) or not any(text_of(r.line) for r in g[1]):
+                continue
+            hosts = []
+            for h in mine:
+                if h[0] != "obj" or h is g:
+                    continue
+                for hb in box[id(h)]:
+                    if all(hb[0] <= (b[0] + b[2]) / 2 <= hb[2] and hb[1] <= (b[1] + b[3]) / 2 <= hb[3] for b in box[id(g)]):
+                        hosts.append(((hb[2] - hb[0]) * (hb[3] - hb[1]), gi[id(h)], id(h)))
+            # the smallest box around the label, linked or not; its timing is copied only when it is placed
+            if hosts and min(hosts)[2] in placed:
+                placed[id(g)] = placed[min(hosts)[2]]
         for g in mine:
             if id(g) in placed:
                 tier[id(g)] = placed[id(g)]

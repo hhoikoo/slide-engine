@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 24 // slides 12, 13 and 15 to 22 have one step each, slide 14 has two
+const SLIDES_AFTER_10 = 26 // slides 12, 13 and 15 to 23 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -655,7 +655,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -1184,6 +1184,15 @@ async function state(page) {
     const fr = await sampleFigure(22, boxes, { AB: 'M180 140 H440' })
     const last = fr[fr.length - 1]
     check('free text beside a two-headed arrow ends shown, arrow drawn', last.box.pill > 0.99 && last.drawn.AB > 0.99, JSON.stringify(last))
+  }
+  // Slide 23: a pill and its label are separate groups, new in the step with a two-headed arrow.
+  // When the pill is solid the label is at opacity >= 0.9: it takes the pace of the pill.
+  {
+    const fr = await sampleFigure(23, { pill: [440, 110], label: [520, 148, 'text'] }, { AB: 'M180 140 H440' })
+    const t = firstAt(fr, (f) => f.box.pill, 0.99)
+    const f = fr.find((x) => x.t / 1000 >= t)
+    check('label inside a pill: the label is at opacity >= 0.9 when the pill is solid', t !== null && f.box.label >= 0.9, JSON.stringify({ pillSolidAt: t, label: f && f.box.label }))
+    check('label inside a pill: everything ends shown', fr[fr.length - 1].box.label > 0.99 && fr[fr.length - 1].box.pill > 0.99, JSON.stringify(fr[fr.length - 1]))
   }
   // Slide 19: arrows both ways between two new boxes. Slide 20: a cycle of three.
   {
