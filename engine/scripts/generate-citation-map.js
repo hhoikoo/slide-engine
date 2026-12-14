@@ -7,7 +7,12 @@
 // by order of first appearance, rewrites markers in-place, generates
 // research/citation-map.md, and generates a references section file.
 //
-// Usage: node generate-citation-map.js <presentation-dir>
+// Usage: node generate-citation-map.js <presentation-dir> [--no-references]
+//
+// A deck whose slides hold no citation (neither a [research:id] marker nor a
+// rewritten [n] marker) is skipped: the script prints one line and writes nothing,
+// even when an old research/citation-map.md still has rows.
+// --no-references updates the markers and the map but never writes a references file.
 //
 // Idempotent, including across edits. Numbers already assigned on a previous run
 // are recovered from research/citation-map.md and kept, so a citation added later
@@ -17,9 +22,11 @@
 const fs = require('fs')
 const path = require('path')
 
-const presDir = process.argv[2]
+const args = process.argv.slice(2)
+const noReferences = args.includes('--no-references')
+const presDir = args.find(a => !a.startsWith('--'))
 if (!presDir) {
-  console.error('Usage: generate-citation-map.js <presentation-dir>')
+  console.error('Usage: generate-citation-map.js <presentation-dir> [--no-references]')
   process.exit(1)
 }
 
@@ -114,12 +121,16 @@ let nextCitation = citationOrder.length
   ? Math.max(...Object.values(idToCitation)) + 1
   : 1
 
+const NUMBERED_RE = /<sup>\[\d+\]<\/sup>/
+let slidesCite = false
 for (const file of sectionFiles) {
   if (refSectionFile && file === refSectionFile) continue
   const content = fs.readFileSync(path.join(sectionsDir, file), 'utf-8')
+  if (NUMBERED_RE.test(content)) slidesCite = true
   const re = new RegExp(MARKER_RE.source, 'g')
   let match
   while ((match = re.exec(content)) !== null) {
+    slidesCite = true
     const id = match[1]
     if (idToCitation[id]) continue
     idToCitation[id] = nextCitation++
@@ -127,8 +138,8 @@ for (const file of sectionFiles) {
   }
 }
 
-if (citationOrder.length === 0) {
-  console.log('No citation markers found in sections/. Nothing to do.')
+if (!slidesCite) {
+  console.log('No slide holds a citation. Nothing written.')
   process.exit(0)
 }
 
@@ -184,6 +195,11 @@ for (const id of citationOrder) {
 
 fs.writeFileSync(path.join(researchDir, 'citation-map.md'), mapLines.join('\n') + '\n', 'utf-8')
 console.log(`Generated research/citation-map.md with ${citationOrder.length} citations`)
+
+if (noReferences) {
+  console.log('--no-references: references file not written')
+  process.exit(0)
+}
 
 // Generate references section file. The references file takes the number after
 // the highest content section and sits before any closing section. Neither the
