@@ -73,6 +73,13 @@ check("the first box of a chain with a data-d its outgoing link lacks is flagged
 check("a chain on its pace passes", lint(os.path.join(FIX, "chain-on-pace.svg"))[0] == 0)
 check("a box and its link carrying the same data-d pass", lint(os.path.join(FIX, "chain-shifted.svg"))[0] == 0)
 
+rc, out = lint(os.path.join(FIX, "chain-pill.svg"))
+check("a pill-shaped box (H and A commands) is not measured as a box reaching the origin", rc == 0, out)
+rc, out = lint(os.path.join(FIX, "chain-line.svg"))
+check("a <line> link into a delayed box is flagged", rc == 1 and "chain-line.svg:8" in out, out)
+rc, out = lint(os.path.join(FIX, "chain-relative.svg"))
+check("a link written with relative commands ends where it lands", rc == 1 and "chain-relative.svg:8" in out, out)
+
 rc, out = lint("/nonexistent/poster.png")
 check("a missing poster is a finding, not a crash", rc == 1 and "Traceback" not in out and "cannot read" in out, out)
 

@@ -25,6 +25,9 @@ import struct
 import sys
 import zlib
 
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import merge_steps as ms  # the same geometry as the merge: bbox, ends, inside
+
 CSS_RULES = [
     (r"cubic-bezier\([^)]*?,\s*(1\.[0-9]*[1-9]|[2-9][\d.]*)\s*,", "overshoot easing (a y value above 1): no bounce or pop"),
     (r"cubic-bezier\([^,]*,\s*(1\.[0-9]*[1-9]|[2-9][\d.]*)\s*,", "overshoot easing (a y value above 1): no bounce or pop"),
@@ -147,51 +150,6 @@ def css_findings(src):
     return out
 
 
-def _nums(txt):
-    return [float(x) for x in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", txt)]
-
-
-def _shape_box(tag):
-    """Bounding box (x0, y0, x1, y1) of a rect, circle, ellipse or path tag, or None."""
-    name = re.match(r"<(\w+)", tag).group(1)
-    def attr(n):
-        m = re.search(r'\s' + n + r'="(-?[\d.]+)', tag)
-        return float(m.group(1)) if m else None
-    if name == "rect" and None not in (attr("x"), attr("y"), attr("width"), attr("height")):
-        return (attr("x"), attr("y"), attr("x") + attr("width"), attr("y") + attr("height"))
-    if name in ("circle", "ellipse") and attr("cx") is not None and attr("cy") is not None:
-        rx = attr("rx") if attr("rx") is not None else attr("r") or 0
-        ry = attr("ry") if attr("ry") is not None else attr("r") or 0
-        return (attr("cx") - rx, attr("cy") - ry, attr("cx") + rx, attr("cy") + ry)
-    if name == "path":
-        d = re.search(r'\sd="([^"]*)"', tag)
-        n = _nums(d.group(1)) if d else []
-        if len(n) >= 4:
-            xs, ys = n[0::2], n[1::2]
-            return (min(xs), min(ys), max(xs), max(ys))
-    return None
-
-
-def _link_ends(tag):
-    """First and last point of a link path (M, L, H, V and C taken as written, absolute)."""
-    d = re.search(r'\sd="([^"]*)"', tag)
-    if not d:
-        return []
-    x = y = None
-    first = None
-    for cmd, args in re.findall(r"([MLHVCQSTAmlhvcqsta])([^MLHVCQSTAmlhvcqsta]*)", d.group(1)):
-        n = _nums(args)
-        if cmd.upper() == "H" and n and y is not None:
-            x = n[-1]
-        elif cmd.upper() == "V" and n and x is not None:
-            y = n[-1]
-        elif len(n) >= 2:
-            x, y = n[-2], n[-1]
-        if first is None and x is not None and y is not None:
-            first = (x, y)
-    return [first, (x, y)] if first and x is not None else []
-
-
 def svg_findings(src):
     """A merged figure whose deck delay (--d-extra, from data-d) starts a box of a chain after a link that touches it.
 
@@ -200,8 +158,8 @@ def svg_findings(src):
     fade in. A box with a delay of its own that a link touching it does not carry
     starts after that head lands, or the link leaves it while it is empty. A link
     touches a box when one of its two ends lies within 6 units of a shape of the
-    box (read from rect, circle, ellipse and path attributes, so the box's outline
-    is approximate for curved paths). A group of text alone (a label that follows
+    box (box and ends are read by merge_steps.py, so lint and merge agree on touching;
+    a link is a path, line or polyline, and the outline of a curved path is its box). A group of text alone (a label that follows
     its link) has no shape and is not a box: a delay on a label is deliberate.
     """
     groups = []
@@ -213,8 +171,8 @@ def svg_findings(src):
         if not (at and cls and style):
             continue
         extra = re.search(r"--d-extra:\s*(-?[\d.]+)s?\b", style.group(1))
-        shapes = [b for b in (_shape_box(t) for t in re.findall(r"<(?:rect|circle|ellipse|path)\b[^>]*>", body)) if b]
-        ends = [e for t in re.findall(r"<path\b[^>]*>", body) for e in _link_ends(t)]
+        shapes = [b for b in (ms.bbox(t) for t in re.findall(r"<(?:rect|circle|ellipse|path)\b[^>]*>", body)) if b]
+        ends = [e for t in re.findall(r"<(?:path|line|polyline)\b[^>]*>", body) for e in ms.ends(t) if e]
         groups.append(dict(line=src.count("\n", 0, m.start()) + 1, at=at.group(1), link="link" in cls.group(1).split(),
                            extra=float(extra.group(1)) if extra else 0.0, shapes=shapes, ends=ends))
     out = []
@@ -222,7 +180,7 @@ def svg_findings(src):
         if g["link"] or g["extra"] <= 0 or not g["shapes"]:
             continue
         touching = [l["extra"] for l in groups if l["link"] and l["at"] == g["at"] and any(
-            b[0] - 6 <= e[0] <= b[2] + 6 and b[1] - 6 <= e[1] <= b[3] + 6 for e in l["ends"] for b in g["shapes"])]
+            ms.inside(e, b, 6) for e in l["ends"] for b in g["shapes"])]
         if touching and g["extra"] > min(touching) + 1e-9:
             out.append((g["line"], f"data-d of {g['extra']:g}s on a box of a chain starts it after a link that touches it (that link carries {min(touching):g}s): give the link the same data-d, or drop it"))
     return out
