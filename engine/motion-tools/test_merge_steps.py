@@ -12,6 +12,7 @@
   data-move hook and a keyframe stub.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,12 @@ def group_with(root, tag, **attrs):
     return None
 
 
+def tm(g):
+    """(tier, lead count) of a merged group; a part with no lead form has lead count None."""
+    m = re.search(r"--c:(-?\d+)", g.get("style") or "")
+    return int(g.get("data-tier")), (int(m.group(1)) if m else None)
+
+
 def rect(x, y, fill="#3b6e8f"):
     return f'<rect x="{x}" y="{y}" width="120" height="60" fill="{fill}"/>'
 
@@ -103,22 +110,38 @@ def main():
         check("one pathLength each, overwritten to 1", all(e.get("pathLength") == "1" for e in links) and len(links) == 4)
         check("no repeated class attribute", all(l.count(' class="') <= 1 for l in text.splitlines()))
 
-    # tiers follow graph depth: A shown, A to B, B to C, C to D
+    # Tiers: a new part starts fading while the link into it draws, so it is solid when the head
+    # lands; a link out of a new part starts as that part fades in. Times are (paces, leads).
+    # A shown, A to B, B to C, C to D
     root, _, _ = merge([
         [rect(20, 20)],
         [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), arrow(320, 50, 380, 50), rect(380, 20),
          arrow(500, 50, 560, 50), rect(560, 20)],
     ])
-    got = [g.get("data-tier") for g in groups(root)]
-    check("a chain gets one tier per hop", sorted(got) == ["0", "1", "2", "3", "4", "5"], str(got))
-    check("a link from a shown part is tier 0", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "0")
-    check("the part it points at is tier 1", group_with(root, "rect", x="200").get("data-tier") == "1")
-    check("the next link waits for that part", group_with(root, "path", d="M320 50 L380 50").get("data-tier") == "2")
-    check("--t carries the tier", "--t:3" in group_with(root, "rect", x="380").get("style"))
+    t = lambda **k: tm(group_with(root, **k))
+    check("a link from a shown part starts at once", t(tag="path", d="M140 50 L200 50") == (0, 0), str(t(tag="path", d="M140 50 L200 50")))
+    check("its target fades in during the draw", t(tag="rect", x="200") == (1, -1), str(t(tag="rect", x="200")))
+    check("the next link leaves that box as it fades in", t(tag="path", d="M320 50 L380 50") == (1, 0), str(t(tag="path", d="M320 50 L380 50")))
+    check("boxes of a chain arrive one after another", [t(tag="rect", x=x)[0] for x in ("200", "380", "560")] == [1, 2, 3], str([t(tag="rect", x=x) for x in ("200", "380", "560")]))
+    check("--t and --c carry the time", "--t:3" in group_with(root, "rect", x="560").get("style") and "--c:-1" in group_with(root, "rect", x="560").get("style"), group_with(root, "rect", x="560").get("style"))
+    check("a chain part uses the pace form", all(g.get("data-hop") == "1" for g in groups(root)))
+    # a link between parts that were already there still draws first, with no lead
+    root, _, _ = merge([[rect(20, 20), rect(200, 20)], [rect(20, 20), rect(200, 20), arrow(140, 50, 200, 50)]])
+    check("a link between shown parts starts at once", tm(group_with(root, "path", d="M140 50 L200 50")) == (0, 0))
+    # a new source arrives, its link starts as it fades in and lands on a shown part
+    root, _, _ = merge([[rect(380, 20)], [rect(20, 20), rect(380, 20), arrow(140, 50, 380, 50)]])
+    check("a new source starts first, its link a lead later", tm(group_with(root, "rect", x="20")) == (0, 0) and tm(group_with(root, "path", d="M140 50 L380 50")) == (0, 1))
 
-    # a part that no link points at waits for the step's links (one tier)
-    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), arrow(140, 50, 200, 50), rect(200, 20), rect(20, 120)]])
-    check("an unattached part waits one tier", group_with(root, "rect", y="120").get("data-tier") == "1", str(group_with(root, "rect", y="120").attrib))
+    # a part that no link touches keeps its old tier: one tier after a step that has links
+    root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 50, 200, 50), rect(200, 20)]])
+    g = group_with(root, "rect", y="120")
+    check("an unattached part waits one tier, in the old form", tm(g) == (1, None) and g.get("data-hop") is None, str(g.attrib))
+    root, _, _ = merge([[rect(20, 20), rect(200, 20)], [rect(20, 20), rect(200, 20), rect(20, 120), arrow(140, 50, 200, 50)]])
+    check("an unattached part behind a link between shown parts waits one tier", tm(group_with(root, "rect", y="120"))[0] == 1)
+    # a label beside a link comes with that link; a caption far from it does not
+    root, _, _ = merge([[rect(20, 20)], [label(240, 300, "cap"), rect(20, 20), label(240, 40, "go"), arrow(140, 50, 340, 50), rect(340, 20)]])
+    check("a link label lands with its link", tm(group_with(root, "text", y="40")) == (1, -1), str(tm(group_with(root, "text", y="40"))))
+    check("a caption far from the links keeps its old tier", tm(group_with(root, "text", y="300")) == (1, None))
 
     # a replacement in the same place waits; the old one leaves
     root, _, _ = merge([[rect(20, 20), label(80, 200, "one")], [rect(20, 20), label(80, 200, "two")]])
@@ -290,24 +313,86 @@ def main():
     root, out, err = merge([[rect(20, 20), dash(1)], [rect(20, 20), dash(2)]])
     check("a replay on a dashed link is ignored", not groups(root), str([g.attrib for g in groups(root)]))
 
+    # outline shapes drawn with fill="none" are no connectors: they fade in with their part
+    body = '<path d="M20,60 V140 A60,10 0 0 0 140,140 V60 A60,10 0 0 0 20,60 Z" fill="#fff" stroke="#111"/>'
+    rim = '<path d="M20,60 A60,10 0 0 0 140,60" fill="none" stroke="#111"/>'
+    shackle = '<path d="M290,50 V46 A6,6 0 0 1 302,46 V50" fill="none" stroke="#111"/>'
+    lock = '<path d="M286,50 H306 V66 H286 Z" fill="#111"/>'
+    barrier = '<rect x="60" y="150" width="24" height="24" fill="#ccc"/>'
+    bar = '<path d="M60,162 H84" fill="none" stroke="#a00" stroke-width="4"/>'
+    outline = '<path d="M400,20 H480 V80 H400 Z" fill="none" stroke="#111"/>'
+    panel = '<rect x="10" y="10" width="200" height="170" fill="none" stroke="#111"/>'
+    root, _, _ = merge([[panel], [panel, body, rim, lock, shackle, barrier, bar, outline]])
+    drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+    check("an outline path with fill none does not draw", drawn == [], str(drawn))
+    check("the rim fades in with the cylinder, in no link group", all(g.get("class") != "st link" for g in groups(root)))
+    # the same two parts joined by an arrow are still joined: a connector without a head, and a marked one
+    two = [rect(20, 20), rect(200, 20)]
+    plain = '<path d="M140 50 L200 50" fill="none" stroke="#ddd"/>'
+    marked = '<path d="M140 80 L200 80" fill="none" stroke="#ddd" marker-end="url(#a)"/>'
+    root, _, _ = merge([two, two + [plain, marked]])
+    drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+    check("connectors between two boxes still draw", sorted(drawn) == ["M140 50 L200 50", "M140 80 L200 80"], str(drawn))
+    # links that sit inside an unfilled panel, frame or circle are still links: only a line whose two
+    # ends lie on the edge of one filled shape is an outline
+    frame = '<rect x="4" y="4" width="320" height="190" fill="none" stroke="#999" stroke-dasharray="4 4"/>'
+    ring = '<circle cx="164" cy="100" r="90" fill="none" stroke="#999"/>'
+    left, right = rect(20, 20), rect(148, 20)  # 8 units apart
+    cases = {
+        "a plain link across an 8 unit gap in a panel": ('<path d="M140 50 L148 50" fill="none" stroke="#ddd"/>', [left, right]),
+        "a curved plain link in a panel": ('<path d="M80 80 C80 130 208 130 208 80" fill="none" stroke="#ddd"/>', [left, right]),
+        "a bracket under a row in a panel": ('<path d="M80 80 V96 H208 V80" fill="none" stroke="#ddd"/>', [left, right]),
+        "an axis line in a plot frame": ('<path d="M30 170 H300" fill="none" stroke="#ddd"/>', []),
+        "a segment inside an unfilled circle": ('<path d="M164 100 L254 100" fill="none" stroke="#ddd"/>', []),
+    }
+    for name, (ln, boxes) in cases.items():
+        for box in (frame, ring):
+            root, _, _ = merge([[box] + boxes, [box] + boxes + [ln]])
+            d = ln.split('d="')[1].split('"')[0]
+            drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+            check(f"{name} draws ({'frame' if box is frame else 'circle'})", drawn == [d], str(drawn))
+    # a marked arrow written on one line with its label is a connector, as it is on two lines
+    one = '<path d="M140 50 L148 50" fill="none" stroke="#ddd" marker-end="url(#a)"/><text x="144" y="40" font-size="14" fill="#fff">go</text>'
+    root, _, _ = merge([[left, right], [left, right, one]])
+    drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+    check("a marked arrow on one line with its label draws", drawn == ["M140 50 L148 50"], str(drawn))
+    # a shackle and its lock body on one line is one part
+    icon = '<path d="M290,50 V46 A6,6 0 0 1 302,46 V50" fill="none" stroke="#111"/><path d="M286,50 H306 V66 H286 Z" fill="#111"/>'
+    root, _, _ = merge([[], [icon]])
+    drawn = [e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split()]
+    check("a shackle on one line with its lock body does not draw", drawn == [], str(drawn))
+    # the author's word wins either way, and fill="transparent" keeps working
+    off = '<path data-connector="false" d="M140 50 L200 50" fill="none" stroke="#ddd"/>'
+    on = '<path data-connector="true" d="M20,60 A60,10 0 0 0 140,60" fill="none" stroke="#111"/>'
+    old = '<path d="M140 80 L200 80" fill="transparent" stroke="#ddd"/>'
+    root, _, _ = merge([[panel, body], [panel, body, on, off, old]])
+    drawn = sorted(e.get("d") for e in root.iter(NS + "path") if "draw" in (e.get("class") or "").split())
+    check("data-connector=true draws a shape, false stops a link, transparent stays a part", drawn == ["M20,60 A60,10 0 0 0 140,60"], str(drawn))
+    check("data-connector=false is no link in the tiers", all(g.get("class") != "st link" or g.find(NS + "path").get("data-connector") == "true" for g in groups(root)))
+
+    # two new boxes drawn one after the other (one group) and a link between them: the boxes
+    # arrive first, the link draws after, and a part no link touches follows the link
+    root, _, _ = merge([[], [rect(20, 20), rect(200, 20), arrow(140, 50, 200, 50), label(80, 150, "cap")]])
+    check("peers in one group arrive together, the link follows a lead later", tm(group_with(root, "rect", x="20")) == (0, 0) and tm(group_with(root, "path", d="M140 50 L200 50")) == (0, 1))
+    check("a caption far from the link keeps its old tier", tm(group_with(root, "text")) == (1, None))
+
     # a step whose first part is new starts at tier 0, not behind a link that is not there
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), rect(20, 120), arrow(140, 150, 200, 150), rect(200, 120)]])
-    got = sorted(g.get("data-tier") for g in groups(root))
-    check("a new source box is tier 0", got == ["0", "1", "2"], str(got))
-    check("the link from a new box is tier 1", group_with(root, "path", d="M140 150 L200 150").get("data-tier") == "1")
+    got = sorted(tm(g) for g in groups(root))
+    check("two new boxes and their link: the source first, the link a lead later", got == [(0, 0), (0, 1), (1, 0)], str(got))
 
     # a repainted box that a link points at: the old copy leaves after the new copy's tier
     root, _, _ = merge([[rect(20, 20), rect(300, 20, "#555555")], [rect(20, 20), arrow(140, 50, 300, 50), rect(300, 20, "#c97b2a")]])
     gs = groups(root)
     old = [g for g in gs if g.get("data-hold")][0]
     new = [g for g in gs if g.get("data-at") == "1" and g.get("data-hold") is None and g.find(NS + "rect") is not None][0]
-    check("the repainted box waits for its link", new.get("data-tier") == "1", str(new.attrib))
-    check("the old copy carries the exit tier of the new one", "--to:1" in old.get("style"), old.get("style"))
+    check("the repainted box changes after its link has landed", tm(new) == (1, 2), str(new.attrib))
+    check("the old copy leaves at the time of the new one", "--to:0" in old.get("style") and "var(--m-pace) * 1 + var(--m-lead) * 2" in old.get("style"), old.get("style"))
     check("a held copy without a link has exit tier 0", "--to:0" in group_with(merge([[rect(20, 20, "#555555")], [rect(20, 20, "#0b62b0")]])[0], "rect", fill="#555555").get("style"))
 
     # values and a far caption fall into one group; the hull of that group is not the group.
     # A link that starts in the gap between them, at a shown part, is not a link that
-    # leaves the group: both links are tier 0 and both values wait for them (tier 1).
+    # leaves the group: both links start at once and both values wait one tier.
     circ = lambda cx, cy: f'<circle cx="{cx}" cy="{cy}" r="32" fill="#fff" stroke="#141110"/>'
     val = lambda x, y, t: f'<text x="{x}" y="{y}" font-size="18" text-anchor="middle" fill="#141110">{t}</text>'
     cap = '<text x="20" y="32" font-size="18" text-anchor="start" fill="#66615e">forward pass: values</text>'
@@ -316,11 +401,22 @@ def main():
     up = group_with(root, "path", d="M138.8 201.1 L338.5 105.2").get("data-tier")
     down = group_with(root, "path", d="M138.8 228.9 L338.5 324.8").get("data-tier")
     vals = group_with(root, "text", y="46").get("data-tier")
-    check("a link that starts in the hull of a spread group is still tier 0", (up, down) == ("0", "0"), f"links {up}, {down}")
+    check("a link that starts in the hull of a spread group still starts at once", (up, down) == ("0", "0"), f"links {up}, {down}")
     check("the values wait for the links, not behind them", vals == "1", f"values {vals}")
     # a link that does start at a part of the group (a box with its label) still waits for it
     root, _, _ = merge([[], [rect(20, 20), label(80, 55, "a"), arrow(140, 50, 200, 50)]])
-    check("a link that leaves a new box still waits for it", group_with(root, "path", d="M140 50 L200 50").get("data-tier") == "1")
+    check("a link that leaves a new box still follows it", tm(group_with(root, "path", d="M140 50 L200 50")) == (0, 1))
+
+    # a request and its reply, and a cycle, end within the budget: no back edge lifts a part
+    def span(tms):
+        return max(k * 0.4 + c * 0.15 for k, c in tms)
+    root, _, _ = merge([[], [rect(20, 20), arrow(140, 40, 300, 40), rect(300, 20), arrow(300, 60, 140, 60)]])
+    tt = [tm(g) for g in groups(root)]
+    check("arrows both ways between two new boxes", span(tt) <= 0.4 + 0.15 and max(k for k, _ in tt) <= 1, str(tt))
+    tri = [rect(20, 20), arrow(140, 50, 300, 50), rect(300, 20), arrow(340, 80, 240, 200), rect(160, 200), arrow(160, 230, 60, 80)]
+    root, _, _ = merge([[], tri])
+    tt = [tm(g) for g in groups(root)]
+    check("a three-box cycle ends within two paces", span(tt) <= 0.8 and max(k for k, _ in tt) <= 2, str(sorted(tt)))
 
     # the same input merges to the same bytes under any hash seed: two boxes with texts that
     # both move in one step are numbered in row order, not in set order
