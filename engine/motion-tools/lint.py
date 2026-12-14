@@ -161,9 +161,11 @@ def svg_findings(src):
     box (box and ends are read by merge_steps.py, so lint and merge agree on touching;
     a link is a path, line or polyline, and the outline of a curved path is its box). A group of text alone (a label that follows
     its link) has no shape and is not a box: a delay on a label is deliberate.
+    A box that repaints a part already on screen (a held group, data-hold, whose
+    data-until is the box's data-at and whose shapes are the same) is skipped.
     """
     groups = []
-    for m in re.finditer(r"(<g\b[^>]*\bdata-hop=[^>]*>)(.*?)</g>", src, re.S):
+    for m in re.finditer(r"(<g\b[^>]*\bdata-(?:hop|hold)=[^>]*>)(.*?)</g>", src, re.S):
         tag, body = m.group(1), m.group(2)
         at = re.search(r'data-at="(\d+)"', tag)
         cls = re.search(r'class="([^"]*)"', tag)
@@ -173,12 +175,16 @@ def svg_findings(src):
         extra = re.search(r"--d-extra:\s*(-?[\d.]+)s?\b", style.group(1))
         shapes = [b for b in (ms.bbox(t) for t in re.findall(r"<(?:rect|circle|ellipse|path)\b[^>]*>", body)) if b]
         ends = [e for t in re.findall(r"<(?:path|line|polyline)\b[^>]*>", body) for e in ms.ends(t) if e]
+        until = re.search(r'data-until="(\d+)"', tag)
         groups.append(dict(line=src.count("\n", 0, m.start()) + 1, at=at.group(1), link="link" in cls.group(1).split(),
+                           hold=bool(until) and "data-hold=" in tag, until=until.group(1) if until else None,
                            extra=float(extra.group(1)) if extra else 0.0, shapes=shapes, ends=ends))
     out = []
     for g in groups:
         if g["link"] or g["extra"] <= 0 or not g["shapes"]:
             continue
+        if any(h["hold"] and h["until"] == g["at"] and h["shapes"] == g["shapes"] for h in groups):
+            continue  # repaint of a part already on screen: the arrow lands on the old copy
         touching = [l["extra"] for l in groups if l["link"] and l["at"] == g["at"] and any(
             ms.inside(e, b, 6) for e in l["ends"] for b in g["shapes"])]
         if touching and g["extra"] > min(touching) + 1e-9:

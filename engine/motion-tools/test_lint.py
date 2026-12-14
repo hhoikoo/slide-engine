@@ -72,6 +72,8 @@ rc, out = lint(os.path.join(FIX, "chain-first.svg"))
 check("the first box of a chain with a data-d its outgoing link lacks is flagged", rc == 1 and "chain-first.svg:2" in out, out)
 check("a chain on its pace passes", lint(os.path.join(FIX, "chain-on-pace.svg"))[0] == 0)
 check("a box and its link carrying the same data-d pass", lint(os.path.join(FIX, "chain-shifted.svg"))[0] == 0)
+rc, out = lint(os.path.join(FIX, "chain-repaint.svg"))
+check("a box that repaints a held part already on screen is not flagged", rc == 0, out)
 
 rc, out = lint(os.path.join(FIX, "chain-pill.svg"))
 check("a pill-shaped box (H and A commands) is not measured as a box reaching the origin", rc == 0, out)
