@@ -1117,8 +1117,9 @@ async function state(page) {
       const bx = Object.fromEntries(Object.entries(boxes).map(([k, [x, y, tag]]) => [k, s.querySelector(`${tag || 'rect'}[x="${x}"][y="${y}"]`)]))
       const ln = Object.entries(links).map(([k, d]) => [k, s.querySelector(`path[d="${d}"]`)])
       window.__fr = []
-      window.__frStart = () => {
-        const T = performance.now()
+      // the clock starts in the page, at the key press itself (e.timeStamp), so the round trip from
+      // the test process under load does not count toward the step
+      const run = (T) => {
         const tick = () => {
           const f = { t: performance.now() - T, box: {}, drawn: {} }
           for (const [k, e] of Object.entries(bx)) f.box[k] = eff(e)
@@ -1128,8 +1129,8 @@ async function state(page) {
         }
         tick()
       }
+      document.addEventListener('keydown', (e) => run(e.timeStamp), { capture: true, once: true })
     }, boxes, links)
-    await pg.evaluate(() => window.__frStart())
     await pg.keyboard.press('ArrowRight')
     await wait(6300)
     const fr = await pg.evaluate(() => window.__fr)
