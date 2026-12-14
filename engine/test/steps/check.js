@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 20 // slides 12, 13 and 15 to 20 have one step each, slide 14 has two
+const SLIDES_AFTER_10 = 24 // slides 12, 13 and 15 to 22 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -655,7 +655,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -1114,7 +1114,7 @@ async function state(page) {
     await pg.evaluate((boxes, links) => {
       const s = document.querySelector('svg.bespoke-marp-active section')
       const eff = (e) => { let o = 1; for (let n = e; n && n !== s; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o }
-      const bx = Object.fromEntries(Object.entries(boxes).map(([k, [x, y]]) => [k, s.querySelector(`rect[x="${x}"][y="${y}"]`)]))
+      const bx = Object.fromEntries(Object.entries(boxes).map(([k, [x, y, tag]]) => [k, s.querySelector(`${tag || 'rect'}[x="${x}"][y="${y}"]`)]))
       const ln = Object.entries(links).map(([k, d]) => [k, s.querySelector(`path[d="${d}"]`)])
       window.__fr = []
       window.__frStart = () => {
@@ -1165,6 +1165,25 @@ async function state(page) {
     check('chain of three: the boxes reveal one after another', shownAt.every((t) => t !== null) && shownAt[0] < shownAt[1] && shownAt[1] < shownAt[2], JSON.stringify(shownAt))
     check('chain of three: the step ends within 1.6 s', end > 0.5 && end <= 1.6, `${fr.length} frames, last change at ${end.toFixed(2)} s`)
     check('chain of three: everything is shown at the end', Object.values(fr[fr.length - 1].box).every((o) => o > 0.99) && Object.values(fr[fr.length - 1].drawn).every((o) => o > 0.99), JSON.stringify(fr[fr.length - 1]))
+  }
+  // Slide 21: the same chain on a stagger slide. The reading-order offset (--j) must not add to a
+  // box of a chain: each target is at opacity >= 0.9 when the head of the link into it lands.
+  {
+    // the box labels are sampled too: they come later in reading order (--j), so an offset shows on them
+    const boxes = { A: [20, 100], B: [300, 100], C: [580, 100], tA: [70, 138, 'text'], tB: [350, 138, 'text'], tC: [630, 138, 'text'] }
+    const links = { AB: 'M120 130 L300 130', BC: 'M400 130 L580 130' }
+    const fr = await sampleFigure(21, boxes, links)
+    const land = landings(fr, { AB: 'B', BC: 'C' }).concat(landings(fr, { AB: 'tB', BC: 'tC' }))
+    check('stagger chain: each target is at opacity >= 0.9 when its arrowhead lands', fr.length > 100 && land.every((l) => l.landedAt !== null && l.targetOpacity >= 0.9), JSON.stringify(land))
+    check('stagger chain: the step ends within 1.6 s', endOf(fr) > 0.5 && endOf(fr) <= 1.6, `last change at ${endOf(fr).toFixed(2)} s`)
+  }
+  // Slide 22: a text inside a pill that a two-headed arrow joins to a box, all new in one step: the
+  // text is shown and the arrow has drawn at the end (only the end state is sampled here).
+  {
+    const boxes = { pill: [520, 148, 'text'] }
+    const fr = await sampleFigure(22, boxes, { AB: 'M180 140 H440' })
+    const last = fr[fr.length - 1]
+    check('free text beside a two-headed arrow ends shown, arrow drawn', last.box.pill > 0.99 && last.drawn.AB > 0.99, JSON.stringify(last))
   }
   // Slide 19: arrows both ways between two new boxes. Slide 20: a cycle of three.
   {

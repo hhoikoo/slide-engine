@@ -14,6 +14,9 @@ if any. For a Manim scene it also flags:
   other objects stay on screen passes.
 A line that says "# lint: ok" is exempt from the two rules above.
 A poster is flagged when almost nothing in it is drawn.
+A merged figure (.svg) is checked for one thing only, and the CSS rules below do not
+apply to it: a box of a chain whose data-d delay is longer than that of a link
+touching it. See svg_findings.
 For CSS it flags a rule that overrides the engine's delays: transition-delay
 on a stepped part, or --d on parts of every step. See css_findings.
 """
@@ -21,6 +24,9 @@ import re
 import struct
 import sys
 import zlib
+
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import merge_steps as ms  # the same geometry as the merge: bbox, ends, inside
 
 CSS_RULES = [
     (r"cubic-bezier\([^)]*?,\s*(1\.[0-9]*[1-9]|[2-9][\d.]*)\s*,", "overshoot easing (a y value above 1): no bounce or pop"),
@@ -144,6 +150,42 @@ def css_findings(src):
     return out
 
 
+def svg_findings(src):
+    """A merged figure whose deck delay (--d-extra, from data-d) starts a box of a chain after a link that touches it.
+
+    In a link graph (data-hop) a box is timed to be solid as the head of the link
+    into it lands, and the link out of it starts a lead after it has begun to
+    fade in. A box with a delay of its own that a link touching it does not carry
+    starts after that head lands, or the link leaves it while it is empty. A link
+    touches a box when one of its two ends lies within 6 units of a shape of the
+    box (box and ends are read by merge_steps.py, so lint and merge agree on touching;
+    a link is a path, line or polyline, and the outline of a curved path is its box). A group of text alone (a label that follows
+    its link) has no shape and is not a box: a delay on a label is deliberate.
+    """
+    groups = []
+    for m in re.finditer(r"(<g\b[^>]*\bdata-hop=[^>]*>)(.*?)</g>", src, re.S):
+        tag, body = m.group(1), m.group(2)
+        at = re.search(r'data-at="(\d+)"', tag)
+        cls = re.search(r'class="([^"]*)"', tag)
+        style = re.search(r'style="([^"]*)"', tag)
+        if not (at and cls and style):
+            continue
+        extra = re.search(r"--d-extra:\s*(-?[\d.]+)s?\b", style.group(1))
+        shapes = [b for b in (ms.bbox(t) for t in re.findall(r"<(?:rect|circle|ellipse|path)\b[^>]*>", body)) if b]
+        ends = [e for t in re.findall(r"<(?:path|line|polyline)\b[^>]*>", body) for e in ms.ends(t) if e]
+        groups.append(dict(line=src.count("\n", 0, m.start()) + 1, at=at.group(1), link="link" in cls.group(1).split(),
+                           extra=float(extra.group(1)) if extra else 0.0, shapes=shapes, ends=ends))
+    out = []
+    for g in groups:
+        if g["link"] or g["extra"] <= 0 or not g["shapes"]:
+            continue
+        touching = [l["extra"] for l in groups if l["link"] and l["at"] == g["at"] and any(
+            ms.inside(e, b, 6) for e in l["ends"] for b in g["shapes"])]
+        if touching and g["extra"] > min(touching) + 1e-9:
+            out.append((g["line"], f"data-d of {g['extra']:g}s on a box of a chain starts it after a link that touches it (that link carries {min(touching):g}s): give the link the same data-d, or drop it"))
+    return out
+
+
 def png_opaque_share(path):
     """Share of pixels that are drawn: alpha above 16 for RGBA, not the corner colour otherwise."""
     data = open(path, "rb").read()
@@ -207,6 +249,11 @@ def main(paths):
         except OSError as error:
             print(f"{p}: cannot read the file ({error.strerror or error})")
             bad += 1
+            continue
+        if p.endswith(".svg"):
+            for line, msg in svg_findings(src):
+                print(f"{p}:{line}: {msg}")
+                bad += 1
             continue
         rules = PY_RULES if p.endswith(".py") else CSS_RULES
         if p.endswith(".py") and ("house_style" in p or "house_math" in p):
