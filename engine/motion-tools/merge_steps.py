@@ -779,11 +779,21 @@ def main(out, files):
         for og in objs:
             if not incoming[id(og)] and id(og) not in label_of:
                 placed[id(og)] = (0, 0)
+        unattached = lambda lg: not ins[id(lg)] and not outs[id(lg)]
         todo_l = list(links)
         todo_o = [og for og in objs if id(og) not in placed]
         while todo_l or todo_o:
             moved_any = False
             for lg in list(todo_l):
+                if unattached(lg):
+                    # a link that touches no part of its step (an open bracket under two boxes) draws
+                    # after what is placed so far, with its label following it
+                    if any(not unattached(x) for x in todo_l) or any(id(og) not in label_of or not unattached(label_of[id(og)]) for og in todo_o):
+                        continue
+                    placed[id(lg)] = max(placed.values(), key=val, default=(0, 0))
+                    todo_l.remove(lg)
+                    moved_any = True
+                    continue
                 if all(id(og) in placed or id(og) not in {id(x) for x in objs} for og in outs[id(lg)]):
                     place_link(lg)
                     todo_l.remove(lg)

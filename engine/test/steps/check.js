@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 32 // slides 12, 13 and 15 to 26 have one step each, slide 14 has two
+const SLIDES_AFTER_10 = 34 // slides 12, 13 and 15 to 27 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -655,7 +655,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -1265,6 +1265,17 @@ async function state(page) {
     const shownAt = L.map((k) => first(k))
     // at the floor factor the next box starts with the waiting one (one pace equals the exit wait), never before
     check('chain with a waiting box: every box shows, and none after it starts before it', shownAt.every((t) => t !== null) && shownAt.slice(5).every((t, i, a) => t >= shownAt[4] - 0.03 && (i === 0 || a[i - 1] <= t)), JSON.stringify(shownAt))
+  }
+
+  // Slide 27: four boxes in a chain and an open bracket that touches none of them (its ends lie
+  // 22 units under the first and the last box). It draws with the last box, not from the step's start.
+  {
+    const boxes = { A: [20, 40], B: [110, 40], C: [200, 40], D: [290, 40] }
+    const bracket = 'M45 122 L45 140 L315 140 L315 122'
+    const links = { AB: 'M70 70 L110 70', BC: 'M160 70 L200 70', CD: 'M250 70 L290 70', K: bracket }
+    const fr = await sampleFigure(27, boxes, links)
+    const dShown = firstAt(fr, (f) => f.box.D, 0.01), aShown = firstAt(fr, (f) => f.box.A, 0.01), kDrawn = firstAt(fr, (f) => f.drawn.K, 0.01)
+    check('unattached link: it starts drawing with the last box, not at the start of the step', kDrawn !== null && dShown !== null && kDrawn >= dShown - 0.05 && kDrawn > aShown + 0.3, JSON.stringify({ A: aShown, D: dShown, K: kDrawn }))
   }
 
   // record.cjs: a component with a demo path is driven through it; one

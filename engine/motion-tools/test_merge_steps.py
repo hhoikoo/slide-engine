@@ -494,6 +494,14 @@ def main():
     late = max(start(g) + (0.7 if g.get("class") == "st link" else 0.45) for g in hop)
     check("the step ends within 1.6 s or warns that it cannot", late <= 1.6 or "cannot be compressed" in err, f"{late:.3f} {err.strip()[:100]}")
 
+    # A link that touches no part (an open bracket 22 units under the first and the last box) is placed
+    # at the latest time already placed in its step, not at the step's start.
+    br = '<path d="M45 122 L45 140 L%d 140 L%d 122" fill="none" stroke="#ddd"/>' % (20 + 3 * 180 + 60, 20 + 3 * 180 + 60)
+    root, _, _ = merge([[], chain(3)[1] + [br]])
+    bg = group_with(root, "path", d=br[9:br.index('" fill')])
+    last = group_with(root, "rect", x=str(20 + 3 * 180))
+    check("an unattached link is placed with the last part of its step, not at the start", tm(bg) >= tm(last) and tm(bg)[0] > 0, str((tm(bg), tm(last))))
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 
