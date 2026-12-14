@@ -24,7 +24,7 @@ function check(name, ok, detail) {
 // Slide 10 has 7 steps; End plus SLIDES_AFTER_10 ArrowLeft presses land on
 // its last step.
 const LAST_SLIDE_STEPS = 7
-const SLIDES_AFTER_10 = 14 // slides 12, 13, 15, 16 and 17 have one step each, slide 14 has two
+const SLIDES_AFTER_10 = 20 // slides 12, 13 and 15 to 20 have one step each, slide 14 has two
 
 async function wait(ms) {
   await new Promise((r) => setTimeout(r, ms))
@@ -152,7 +152,7 @@ async function state(page) {
     return { step: s.dataset.step, anim: path.animationName, dash: path.strokeDasharray, delay: target.transitionDelay, linkDelay: path.animationDelay, targetOp: target.opacity }
   })
   check('link draws on its step (m-draw)', m1.step === '1' && m1.anim === 'm-draw', JSON.stringify(m1))
-  check('target arrives at once and the link waits for it (tier 1 delay)', m1.delay === '0s' && m1.linkDelay === '0.7s', JSON.stringify(m1))
+  check('the link draws at once and its target starts fading while it draws (draw minus fade)', m1.delay === '0.25s' && m1.linkDelay === '0s', JSON.stringify(m1))
   await page.screenshot({ path: path.join(shots, 'merged-mid.png') })
   await new Promise((r) => setTimeout(r, 1500))
   const m2 = await page.evaluate(() => {
@@ -173,7 +173,6 @@ async function state(page) {
     const cs = (e) => getComputedStyle(e)
     const sec = (v) => parseFloat(v)
     const links = [...s.querySelectorAll('g.st.link')].map((g) => ({ delay: sec(cs(g.querySelector('.draw')).animationDelay), dur: sec(cs(g.querySelector('.draw')).animationDuration) }))
-    const firsts = [...s.querySelectorAll('g.st.obj[data-at="1"][data-tier="0"]:not([data-wait]):not([data-until])')].map((g) => sec(cs(g).transitionDelay))
     const objs = [...s.querySelectorAll('g.st.obj[data-at="1"]:not([data-wait]):not([data-until]):not([data-tier="0"])')].map((g) => ({ tier: g.dataset.tier, delay: sec(cs(g).transitionDelay), op: Number(cs(g).opacity) }))
     const g1 = (sel) => s.querySelector(sel)
     const oldCap = g1('g.st[data-until="1"]:not([data-hold])')
@@ -182,7 +181,7 @@ async function state(page) {
     const newBox = g1('g.st[data-at="1"]:not([data-until]):has(rect[fill="#c97b2a"])')
     const htmlCap = g1('p.cap[data-at="1"]')
     return {
-      step: s.dataset.step, links, objs, firsts,
+      step: s.dataset.step, links, objs,
       oldCap: { op: Number(cs(oldCap).opacity), delay: sec(cs(oldCap).transitionDelay), dur: sec(cs(oldCap).transitionDuration) },
       newCap: { op: Number(cs(newCap).opacity), delay: sec(cs(newCap).transitionDelay) },
       oldBox: { op: Number(cs(oldBox).opacity), delay: sec(cs(oldBox).transitionDelay) },
@@ -198,14 +197,15 @@ async function state(page) {
   c = await chain()
   const draws = c.links.map((l) => l.delay + l.dur)
   const delays = c.objs.map((o) => o.delay).sort((a, b) => a - b)
-  check('the new parts arrive first and the first link waits for them', c.links.length === 3 && c.firsts.length >= 1 && c.firsts.every((d) => d === 0) && c.links[0].delay >= 0.7 - 0.001, JSON.stringify({ firsts: c.firsts, links: c.links }))
-  check('a repainted box waits for the link that points at it', delays.length === 1 && delays[0] >= draws[2] - 0.001, JSON.stringify({ draws, delays }))
-  check('each link draws after the one before it has landed', c.links[1].delay >= c.links[0].delay + c.links[0].dur - 0.001 && c.links[2].delay >= c.links[1].delay + c.links[1].dur - 0.001, JSON.stringify(c.links))
+  check('the first link, from a shown box, draws at once', c.links.length === 3 && c.links[0].delay === 0, JSON.stringify(c.links))
+  check('a new box starts fading as the link into it draws, so it is solid when the head lands', delays.length === 3 && Math.abs(delays[0] - (c.links[0].delay + c.links[0].dur - 0.45)) < 0.01 && Math.abs(delays[1] - (c.links[1].delay + c.links[1].dur - 0.45)) < 0.01, JSON.stringify({ links: c.links, delays }))
+  check('each link starts while the box it leaves fades in, before the link before it has landed', c.links[1].delay > delays[0] && c.links[1].delay < c.links[0].delay + c.links[0].dur && c.links[2].delay > delays[1] && c.links[2].delay < c.links[1].delay + c.links[1].dur, JSON.stringify({ links: c.links, delays }))
+  check('a repainted box waits for the link that points at it', delays[2] >= draws[2] - 0.001, JSON.stringify({ draws, delays }))
   check('the old caption leaves at once and fast', c.oldCap.delay === 0 && c.oldCap.dur < 0.3, JSON.stringify(c.oldCap))
   check('the new caption waits until the old one has left', c.newCap.delay >= c.oldCap.dur && c.newCap.op === 0, JSON.stringify({ o: c.oldCap, n: c.newCap }))
-  check('a repainted box holds the old paint while the new fades in', c.oldBox.op === 1 && c.newBox && c.newBox.op < 1 && c.newBox.tier === '4' && Math.abs(c.newBox.delay - (4 * 0.7 + 2)) < 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
+  check('a repainted box holds the old paint while the new fades in', c.oldBox.op === 1 && c.newBox && c.newBox.op < 1 && c.newBox.tier === '3' && Math.abs(c.newBox.delay - (3 * 0.4 + 2 * 0.15 + 2)) < 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
   check('the repainted old box leaves after the new one has faded in', c.oldBox.delay >= c.newBox.delay + 0.45 - 0.01, JSON.stringify({ o: c.oldBox, n: c.newBox }))
-  check('the lowest tier of the chain is 0', c.firsts.every((d) => d === 0), JSON.stringify(c.firsts))
+  check('the replaced caption arrives one tier plus an exit after the step starts, as before', Math.abs(c.newCap.delay - (0.7 + 0.27)) < 0.01, JSON.stringify(c.newCap))
   check('an HTML caption has a default delay', Math.abs(c.htmlCap - 0.27) < 0.01, String(c.htmlCap))
   await page.screenshot({ path: path.join(shots, 'chain-mid.png') })
   await wait(8200)
@@ -655,7 +655,7 @@ async function state(page) {
     video: getComputedStyle(document.querySelector('video[data-motion-video]')).display,
     still: getComputedStyle(document.querySelector('img.motion-poster')).display,
   }))
-  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1', pr.steps)
+  check('beforeprint sets last step', pr.steps === '3/3 2/2 3/3 1/1 1/1 7/7 1/1 1/1 2/2 1/1 1/1 1/1 1/1 1/1 1/1', pr.steps)
   const untilPrint = await page.evaluate(() =>
     [...document.querySelectorAll('section[id="7"] [data-at], section[id="7"] [data-until]')].map((e) => getComputedStyle(e).opacity).join(','))
   check('print final state applies data-until', untilPrint === '0,0,1', untilPrint)
@@ -1099,6 +1099,92 @@ async function state(page) {
     check(`link ${i + 1}: its arrowhead never shows while an end is below half opacity`, lkf.length > 100 && head.length > 5 && low >= 0.5, `${lkf.length} frames, head shown in ${head.length}, lowest end opacity ${low.toFixed(2)}`)
   }
   await lk.close()
+
+  // Per-frame timing of a figure whose boxes and arrows all arrive on step 1 (slides 18 to 20),
+  // sampled in the browser on every animation frame from the key press. A box is a rect the
+  // slide holds at x,y; a link is a path by its d with the box it points at. For each link:
+  // the frame where its draw ends (the arrowhead lands) shows its target at opacity >= 0.5.
+  // The step ends when no box and no link changes any more.
+  async function sampleFigure(slideNo, boxes, links) {
+    const pg = await browser.newPage()
+    await pg.setViewport({ width: 1280, height: 720 })
+    await pg.goto('file://' + html + '#' + slideNo)
+    await pg.evaluate(() => document.fonts.ready)
+    await wait(800)
+    await pg.evaluate((boxes, links) => {
+      const s = document.querySelector('svg.bespoke-marp-active section')
+      const eff = (e) => { let o = 1; for (let n = e; n && n !== s; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o }
+      const bx = Object.fromEntries(Object.entries(boxes).map(([k, [x, y]]) => [k, s.querySelector(`rect[x="${x}"][y="${y}"]`)]))
+      const ln = Object.entries(links).map(([k, d]) => [k, s.querySelector(`path[d="${d}"]`)])
+      window.__fr = []
+      window.__frStart = () => {
+        const T = performance.now()
+        const tick = () => {
+          const f = { t: performance.now() - T, box: {}, drawn: {} }
+          for (const [k, e] of Object.entries(bx)) f.box[k] = eff(e)
+          for (const [k, e] of ln) f.drawn[k] = Math.min(1 - parseFloat(getComputedStyle(e).strokeDashoffset || '0'), eff(e))
+          window.__fr.push(f)
+          if (performance.now() - T < 3500) requestAnimationFrame(tick)
+        }
+        tick()
+      }
+    }, boxes, links)
+    await pg.evaluate(() => window.__frStart())
+    await pg.keyboard.press('ArrowRight')
+    await wait(3800)
+    const fr = await pg.evaluate(() => window.__fr)
+    await pg.close()
+    return fr
+  }
+  // the first time the frames show a value at or above a level, in seconds, or null
+  const firstAt = (fr, get, level) => { const f = fr.find((x) => get(x) >= level); return f ? f.t / 1000 : null }
+  const endOf = (fr) => {
+    let last = 0
+    for (let i = 1; i < fr.length; i++) {
+      const changed = Object.keys(fr[i].box).some((k) => Math.abs(fr[i].box[k] - fr[i - 1].box[k]) > 0.004) || Object.keys(fr[i].drawn).some((k) => Math.abs(fr[i].drawn[k] - fr[i - 1].drawn[k]) > 0.004)
+      if (changed) last = fr[i].t / 1000
+    }
+    return last
+  }
+  const landings = (fr, links) => Object.entries(links).map(([k, to]) => {
+    const t = firstAt(fr, (f) => f.drawn[k], 0.99)
+    const f = fr.find((x) => x.t / 1000 >= t)
+    return { link: k, landedAt: t, targetOpacity: f ? f.box[to] : null }
+  })
+
+  // Slide 18: three new boxes in a chain. Each arrowhead lands on a box at opacity >= 0.5, the
+  // boxes reveal one after another, and the step ends within 1.6 s.
+  {
+    const boxes = { A: [20, 100], B: [300, 100], C: [580, 100] }
+    const links = { AB: 'M120 130 L300 130', BC: 'M400 130 L580 130' }
+    const fr = await sampleFigure(18, boxes, links)
+    const land = landings(fr, { AB: 'B', BC: 'C' })
+    const shownAt = Object.keys(boxes).map((k) => firstAt(fr, (f) => f.box[k], 0.5))
+    const end = endOf(fr)
+    check('chain of three: each arrowhead lands on a box at opacity >= 0.5', fr.length > 100 && land.every((l) => l.landedAt !== null && l.targetOpacity >= 0.5), JSON.stringify(land))
+    check('chain of three: the boxes reveal one after another', shownAt.every((t) => t !== null) && shownAt[0] < shownAt[1] && shownAt[1] < shownAt[2], JSON.stringify(shownAt))
+    check('chain of three: the step ends within 1.6 s', end > 0.5 && end <= 1.6, `${fr.length} frames, last change at ${end.toFixed(2)} s`)
+    check('chain of three: everything is shown at the end', Object.values(fr[fr.length - 1].box).every((o) => o > 0.99) && Object.values(fr[fr.length - 1].drawn).every((o) => o > 0.99), JSON.stringify(fr[fr.length - 1]))
+  }
+  // Slide 19: arrows both ways between two new boxes. Slide 20: a cycle of three.
+  {
+    const boxes = { A: [20, 100], B: [300, 100] }
+    const links = { AB: 'M120 115 L300 115', BA: 'M300 145 L120 145' }
+    const fr = await sampleFigure(19, boxes, links)
+    const land = landings(fr, { AB: 'B', BA: 'A' })
+    const end = endOf(fr)
+    check('arrows both ways: each arrowhead lands on a box at opacity >= 0.5', land.every((l) => l.landedAt !== null && l.targetOpacity >= 0.5), JSON.stringify(land))
+    check('arrows both ways: the step ends within 1.6 s', end > 0.5 && end <= 1.6, `last change at ${end.toFixed(2)} s`)
+  }
+  {
+    const boxes = { A: [20, 20], B: [300, 20], C: [160, 200] }
+    const links = { AB: 'M120 50 L300 50', BC: 'M350 80 L250 200', CA: 'M160 230 L70 80' }
+    const fr = await sampleFigure(20, boxes, links)
+    const land = landings(fr, { AB: 'B', BC: 'C', CA: 'A' })
+    const end = endOf(fr)
+    check('cycle of three: each arrowhead lands on a box at opacity >= 0.5', land.every((l) => l.landedAt !== null && l.targetOpacity >= 0.5), JSON.stringify(land))
+    check('cycle of three: the step ends within 1.6 s', end > 0.5 && end <= 1.6, `last change at ${end.toFixed(2)} s`)
+  }
 
   // record.cjs: a component with a demo path is driven through it; one
   // without is skipped with a note.

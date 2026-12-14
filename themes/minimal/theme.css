@@ -826,6 +826,8 @@ section.references ul > li::before {
   --m-emph: .4s;                           /* colour or weight change on an element already there */
   --m-stagger: 45ms;                       /* between peers (cells of a row, items of a queue) */
   --m-after-link: var(--m-draw);           /* one tier of order inside a step: as long as a link takes to draw */
+  --m-lead: .15s;                          /* a link starts this long after the part it leaves has begun to fade in */
+  --m-pace: calc(var(--m-lead) + var(--m-draw) - var(--m-fade)); /* one box of a chain after the one before: it starts fading as the link into it draws, solid when the head lands */
   --m-exit: calc(var(--m-fade) * .6);      /* what a replaced part takes to leave */
   --m-ghost: .3;                           /* opacity of the old copy of a resent connector while the new one draws over it */
   --ease-fade: ease;
@@ -846,6 +848,10 @@ section :where([data-at]:has(> .cap), .cap[data-at]) { --d: calc(var(--m-exit) +
 section [data-tier] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--d-extra, 0s)); }
 /* A replacement arrives once the part it replaces has left */
 section [data-wait] { --d: calc(var(--m-after-link) * var(--t, 0) + var(--m-exit) + var(--d-extra, 0s)); }
+/* A part of a link graph (data-hop): --t is paces and --c is leads, so a box fades in
+   while the link into it draws and a chain of boxes takes one pace per box. */
+section [data-tier][data-hop] { --d: calc(var(--m-pace) * var(--t, 0) + var(--m-lead) * var(--c, 0) + var(--d-extra, 0s)); }
+section [data-wait][data-hop] { --d: calc(var(--m-pace) * var(--t, 0) + var(--m-lead) * var(--c, 0) + var(--m-exit) + var(--d-extra, 0s)); }
 
 /* Going back a step: what leaves fades at once, with no tier delay */
 section[data-motion-dir="back"] [data-tier], section[data-motion-dir="back"] [data-wait] { --d: 0s; }

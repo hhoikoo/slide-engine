@@ -106,6 +106,7 @@ _EXTRA = r"var\(--d-extra(?:\s*,\s*0s)?\)"
 HOUSE_D = re.compile(
     r"(?<![\w-])--d\s*:\s*calc\(\s*(?:"
     r"var\(--m-after-link\)\s*\*\s*var\(--t(?:\s*,\s*0)?\)(?:\s*\+\s*var\(--m-exit\))?"
+    r"|var\(--m-pace\)\s*\*\s*var\(--t(?:\s*,\s*0)?\)\s*\+\s*var\(--m-lead\)\s*\*\s*var\(--c(?:\s*,\s*0)?\)(?:\s*\+\s*var\(--m-exit\))?"
     r"|var\(--m-exit\)"
     r")\s*\+\s*" + _EXTRA + r"\s*\)\s*;?")
 

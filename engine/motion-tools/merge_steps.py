@@ -40,18 +40,20 @@ Consecutive new lines of one step are wrapped in one <g class="st"> so a
 box and its label arrive together. Connectors (stroked, unfilled paths and
 lines without a dash pattern) get "draw" added to their class and
 pathLength="1" so CSS can draw them in the direction they point. An outline
-with the same paint is no connector: a closed path, a line without an
-arrowhead whose two ends lie on one shape and that stays close to it (a rim,
-a shackle, a bar), or a line that holds a second element. data-connector="true"
-or "false" on the line overrides this either way.
+with the same paint is no connector: a closed path, or a line without an
+arrowhead whose two ends lie on the edge of one filled shape and that stays
+close to it (a rim, a shackle, a bar). Unfilled panels and frames are no such
+shape. data-connector="true" or "false" on the line overrides this either way.
 
-Tiers follow the graph of one step. A new part arrives first (tier 0); a link
-added with a new part at either end draws one tier after it, so its head never
-points at, or leaves, a part that is not there. A link that leaves a part that
-another link of the step points at waits for that link. A link between parts
-already shown is tier 0. A repainted part is already on screen, so it follows
-the link into it. A part no link touches waits for the step's last link, as
-one tier. The lowest tier of a step is 0.
+Order follows the graph of one step. A part is placed at k paces and c leads
+(--t and --c, with data-hop; the theme turns them into a delay). A new part
+starts fading in while the link into it draws, so it is solid when the head
+lands; a link that leaves a new part starts a lead after that part has begun to
+fade in; a link between shown parts is at 0. A link to a part that is already
+placed (a reply, the last link of a cycle) lifts nothing, so cycles end. A free
+text beside a link comes with that link. A part no link touches keeps the old
+tier: one tier after the start of a step that has links. A repainted part is
+already on screen, so it follows the link into it.
 
 An object is a box with the texts inside it (two or more texts, or a box with
 data-key="name"). It is told from another by that name, not by its place: a new
@@ -65,6 +67,7 @@ stub with the keyframes for the move.
 
 Usage: merge_steps.py OUT.svg a.svg b.svg [c.svg ...]
 """
+import math
 import re
 import sys
 
@@ -314,28 +317,58 @@ def ends(ln):
     return a, b
 
 
+SHAPE_TAGS = ("rect", "circle", "ellipse", "polygon", "path", "image")
+
+
+def edge_dist(pt, s):
+    """How far pt is from the outline of shape s (a rect, circle or ellipse is exact; any other shape uses its box)."""
+    b = bbox(s)
+    if pt is None or b is None:
+        return 1e9
+    tag = re.match(r"<(\w+)", s.strip()).group(1)
+    if tag in ("circle", "ellipse"):
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        rx, ry = (b[2] - b[0]) / 2, (b[3] - b[1]) / 2
+        # distance to the rim along the ray from the centre, close enough for a 4 unit test
+        d = math.hypot((pt[0] - cx) / rx, (pt[1] - cy) / ry)
+        return abs(d - 1) * min(rx, ry)
+    dx = min(abs(pt[0] - b[0]), abs(pt[0] - b[2]))
+    dy = min(abs(pt[1] - b[1]), abs(pt[1] - b[3]))
+    ins = b[0] <= pt[0] <= b[2] and b[1] <= pt[1] <= b[3]
+    if ins:
+        return min(dx, dy)
+    ox = max(b[0] - pt[0], 0, pt[0] - b[2])
+    oy = max(b[1] - pt[1], 0, pt[1] - b[3])
+    return math.hypot(ox, oy)
+
+
 def classify_shapes(items, canvas_area=None):
     """Find the stroked, unfilled lines of one step that outline a shape, not join two parts.
 
     A connector joins two parts, so it is none of:
-    - a closed path (it has a Z): an outline; or a line that holds a second element, an icon;
-    - a line without an arrowhead (no marker) whose two ends lie in the same smallest
-      box and that stays within 5 units of it: a rim, a shackle, a bar across a barrier. The boxes are the step's filled or
-      stroked shapes, not texts, not other links, and not a background as big as the canvas.
+    - a line with an arrowhead (a marker): always a connector;
+    - a closed path (it has a Z): an outline;
+    - a line without an arrowhead whose two ends both lie on the edge (within 4 units) of
+      the same smallest shape and that stays within 5 units of it: a rim, a shackle, a bar
+      across a barrier. The shapes are the step's filled elements, every element of a
+      source line counted, not texts, not other links, not an unfilled panel or frame and
+      not a background as big as the canvas.
     data-connector="true" or "false" on the line overrides both tests."""
     boxes = []
     for ln in items:
-        s = ln.strip()
-        if not s.startswith(("<rect", "<circle", "<ellipse", "<polygon", "<path", "<image")) or is_link(s) or stroked_unfilled(s):
-            continue
-        b = bbox(s)
-        if b:
-            area = (b[2] - b[0]) * (b[3] - b[1])
-            if not (canvas_area and area >= 0.4 * canvas_area):
-                boxes.append((area, b))
+        for m in re.finditer(r"<(?:" + "|".join(SHAPE_TAGS) + r")\b[^>]*>", ln):
+            s = m.group(0)
+            fill = attr(s, "fill")
+            if fill in ("none", "transparent") or is_link(s) or stroked_unfilled(s):
+                continue
+            b = bbox(s)
+            if b:
+                area = (b[2] - b[0]) * (b[3] - b[1])
+                if not (canvas_area and area >= 0.4 * canvas_area):
+                    boxes.append((area, b, s))
 
     def home(pt):
-        got = [(a, b) for a, b in boxes if inside(pt, b, 4)]
+        got = [g for g in boxes if edge_dist(pt, g[2]) <= 4]
         return min(got, key=lambda g: g[0])[1] if got else None
 
     def leaves(path_box, box):
@@ -346,12 +379,12 @@ def classify_shapes(items, canvas_area=None):
         s = ln.strip()
         if not stroked_unfilled(s) or connector_attr(s) is not None:
             continue
-        d = attr(s, "d") or ""
-        # a line that holds a second element (an icon: a shackle and its lock body) is one part, not a link
-        if s.startswith("<path") and (re.search(r"[zZ]", d) or len(re.findall(r"<(?:path|line|rect|circle|ellipse|polygon|polyline|text)\b", s)) > 1):
-            SHAPES.add(s)
-            continue
+        # an arrowhead makes it a connector, however the line is written
         if "marker-end=" in s or "marker-start=" in s:
+            continue
+        d = attr(s, "d") or ""
+        if s.startswith("<path") and re.search(r"[zZ]", d):
+            SHAPES.add(s)
             continue
         a, b = ends(s)
         ha = home(a) if a is not None else None
@@ -647,8 +680,22 @@ def main(out, files):
         for j, g in enumerate(sorted(mine, key=lambda g: min(order.get(id(r), 0) for r in g[1]))):
             gi[id(g)] = j
 
-    # tiers: depth in the connector graph of one step
-    tier = {}
+    # Tiers: the order of one step's parts in its connector graph. A time is (k, c): k paces plus
+    # c leads (pace and lead are theme tokens, see docs/motion.md), so the theme turns it into
+    # seconds. The numbers PACE and LEAD here only rank two times against each other.
+    tier, lead = {}, {}  # lead: groups that use the pace form
+    PACE, LEAD = 0.4, 0.15
+
+    def val(t):
+        return t[0] * PACE + t[1] * LEAD
+
+    def later(a, b):
+        return a if val(a) >= val(b) else b
+
+    def gap(a, b):
+        """Distance between two boxes (0 when they touch or overlap)."""
+        return (max(a[0] - b[2], 0, b[0] - a[2]) ** 2 + max(a[1] - b[3], 0, b[1] - a[3]) ** 2) ** 0.5
+
     for at in range(n):
         mine = [g for g in groups if g[0] != "static" and g[1][0].at == at]
         has_link = any(g[0] == "link" for g in mine)
@@ -669,53 +716,107 @@ def main(out, files):
                     into.append((lg, og))
                 if ina:
                     outof.append((og, lg))
-        # A new part arrives before the links that touch it, whichever end it is at, so a
-        # link added with either endpoint starts after both have arrived and its head never
-        # points at empty space. A repainted part is already on screen: it changes colour
-        # after the link into it has landed and before the link out of it starts.
         attached = {id(og) for _, og in into} | {id(og) for og, _ in outof}
+        rep = lambda og: og[1][0].rep
+        # A free text beside a link (its label) comes with that link, as a part the link lands on
+        link_label = {}
         for g in mine:
-            tier[id(g)] = 0 if g[0] == "link" or g[1][0].rep or id(g) in attached or not has_link else 1
-        newcomer = lambda og: not og[1][0].rep
-        for _ in range(len(mine) + 1):
-            changed = False
+            if g[0] != "obj" or id(g) in attached or rep(g) or not any(text_of(r.line) for r in g[1]):
+                continue
+            near = [(gap(bx, bbox(lg[1][0].line)), gi[id(lg)], id(lg)) for lg in mine if lg[0] == "link" for bx in box[id(g)] if bbox(lg[1][0].line)]
+            near = [d for d in near if d[0] <= 24]
+            if near:
+                link_label[id(g)] = min(near)[2]
+        # Places in time. A part with no link waits one tier of the old kind. The rest go in the
+        # pace form, placed from the parts and links they follow; a link back to a part that is
+        # already placed (a reply, the last link of a cycle) places nothing, so a cycle ends.
+        for g in mine:
+            tier[id(g)] = (0, 0) if g[0] == "link" or g[1][0].rep or id(g) in attached or id(g) in link_label or not has_link else (1, 0)
+        placed = {}
+        ins = {id(lg): [og for l2, og in into if l2 is lg] for lg in [g for g in mine if g[0] == "link"]}
+        outs = {id(lg): [og for og, l2 in outof if l2 is lg] for lg in [g for g in mine if g[0] == "link"]}
+        gof = {id(g): g for g in mine}
+        links = sorted([g for g in mine if g[0] == "link"], key=lambda g: gi[id(g)])
+        objs = [g for g in sorted(mine, key=lambda g: gi[id(g)]) if g[0] == "obj" and (id(g) in attached or id(g) in link_label)]
+        incoming = {id(og): [lg for lg in links if og in ins[id(lg)]] for og in objs}
+        label_of = {id(og): next((lg for lg in links if id(lg) == link_label[id(og)]), None) for og in objs if id(og) in link_label}
 
-            def lift(g, t):
-                nonlocal changed
-                if tier[id(g)] < t:
-                    tier[id(g)] = min(t, len(mine))
-                    changed = True
-            for lg, og in into:
-                lift(lg, tier[id(og)] + 1) if newcomer(og) else lift(og, tier[id(lg)] + 1)
-            for og, lg in outof:
-                lift(lg, tier[id(og)] + 1)
-            # a link that leaves a new part draws after the links that point at it
-            for lin, og in into:
-                if newcomer(og):
-                    for og2, lout in outof:
-                        # only a link that leaves the very box another link points at
-                        if og2 is og and lout is not lin and any(inside(edge[id(lin)][1], bx, 6) and inside(edge[id(lout)][0], bx, 4) for bx in box[id(og)]):
-                            lift(lout, tier[id(lin)] + 1)
-            if not changed:
-                break
-        # a part no link touches (a label, a caption) waits for the step's links, as one tier
-        if has_link:
-            last_link = max(tier[id(g)] for g in mine if g[0] == "link")
-            for g in mine:
-                if g[0] != "link" and not g[1][0].rep and id(g) not in attached:
-                    tier[id(g)] = min(last_link + 1, len(mine))
-        # the lowest tier of a step is 0: nothing waits for a link that is not there
-        low = min((tier[id(g)] for g in mine), default=0)
+        def place_link(lg):
+            t = (0, 0)
+            # a link into a part that is already placed, other than the one it leaves, closes a loop
+            back = bool(ins[id(lg)]) and all(id(og) in placed and og not in outs[id(lg)] for og in ins[id(lg)])
+            for og in outs[id(lg)]:
+                if id(og) not in placed:
+                    continue
+                k, c = placed[id(og)]
+                # leaves a repainted part after it has changed; leaves a new part as it fades in
+                t = later(t, (k + 1, c + 1) if rep(og) else (k, c if back else c + 1))
+            for og in ins[id(lg)]:
+                if id(og) in placed and not rep(og) and og not in outs[id(lg)]:
+                    k, c = placed[id(og)]
+                    t = later(t, (max(k - 1, 0), c))  # its head must land on a part that is there
+            placed[id(lg)] = t
+
+        def place_obj(og):
+            ls = [lg for lg in incoming[id(og)] if id(lg) in placed]
+            if id(og) in label_of:
+                ls.append(label_of[id(og)]) if id(label_of[id(og)]) in placed else None
+            if not ls:
+                return False
+            if rep(og):
+                # already on screen: it changes colour once the last link into it has landed
+                t = (0, 0)
+                for lg in ls:
+                    k, c = placed[id(lg)]
+                    t = later(t, (k + 1, c + 2))
+            else:
+                # a new part starts fading as the first link into it draws, solid when the head lands
+                t = min(((placed[id(lg)][0] + 1, placed[id(lg)][1] - 1) for lg in ls), key=val)
+            placed[id(og)] = t
+            return True
+
+        # a part no link points at, or only a link from a part that is already there: the start
+        for og in objs:
+            if not incoming[id(og)] and id(og) not in label_of:
+                placed[id(og)] = (0, 0)
+        todo_l = list(links)
+        todo_o = [og for og in objs if id(og) not in placed]
+        while todo_l or todo_o:
+            moved_any = False
+            for lg in list(todo_l):
+                if all(id(og) in placed or id(og) not in {id(x) for x in objs} for og in outs[id(lg)]):
+                    place_link(lg)
+                    todo_l.remove(lg)
+                    moved_any = True
+            for og in list(todo_o):
+                if place_obj(og):
+                    todo_o.remove(og)
+                    moved_any = True
+            if moved_any:
+                continue
+            # nothing can start: a part whose every link comes from a part not yet placed (a cycle).
+            # The first of them in reading order starts the cycle at time 0.
+            starter = next((og for og in todo_o if not rep(og)), None)
+            if starter is None:
+                starter = todo_o[0] if todo_o else None
+            if starter is not None:
+                placed[id(starter)] = (0, 0)
+                todo_o.remove(starter)
+            else:
+                lg = todo_l.pop(0)
+                place_link(lg)
         for g in mine:
-            tier[id(g)] -= low
+            if id(g) in placed:
+                tier[id(g)] = placed[id(g)]
+                lead[id(g)] = True
 
     # a held old part leaves when the part that repaints it has faded in, so
     # it follows that part's tier, not its own
-    exit_tier = {}
+    exit_of = {}
     for g in groups:
         pair = g[1][0].pair
         if g[0] != "static" and pair is not None:
-            exit_tier[id(g)] = next(tier[id(h)] for h in groups if h[0] != "static" and any(r is pair for r in h[1]))
+            exit_of[id(g)] = next(h for h in groups if h[0] != "static" and any(r is pair for r in h[1]))
 
     out_lines = list(head)
     for g in groups:
@@ -730,7 +831,15 @@ def main(out, files):
         extra = (' data-hold="1"' if r0.hold else "") + (' data-wait="1"' if wait else "") + (' data-yield="1"' if r0.yld else "") + (f' data-move="{move}"' if move else "")
         # CSS turns --t into a delay (tier times --m-after-link), so a deck
         # can override it per step without !important.
-        to = f";--to:{exit_tier[id(g)]}" if id(g) in exit_tier else ""
+        to, to_extra = "", []
+        if id(g) in exit_of:
+            h = exit_of[id(g)]
+            hk, hc = tier[id(h)]
+            if id(h) in lead:
+                # the new part is timed in paces and leads, which have no tier number
+                to, to_extra = ";--to:0", [f"var(--m-pace) * {hk} + var(--m-lead) * {hc}"]
+            else:
+                to = f";--to:{hk}"
         # the deck's delay (data-d) of a part is --d-extra, added to its tier delay; a held
         # copy leaves after the part that repaints it has arrived, deck delay included
         if r0.hold and r0.pair is not None and is_connector(r0.pair.line):
@@ -741,10 +850,16 @@ def main(out, files):
             if replay_only(r0.line, r0.pair.line):
                 extra += ' data-ghost="1"'
         if r0.hold and r0.pair is not None and dval(r0.pair) is not None:
-            to += f";--to-extra:{dval(r0.pair):g}s"
+            to_extra.append(f"{dval(r0.pair):g}s")
+        if to_extra:
+            to += f";--to-extra:{to_extra[0] if len(to_extra) == 1 and 'var(' not in to_extra[0] else 'calc(' + ' + '.join(to_extra) + ')'}"
         if dval(r0) is not None:
             to += f";--d-extra:{dval(r0):g}s"
-        out_lines.append(f'<g{attrs} data-tier="{tier[id(g)]}"{extra} style="--i:{gi[id(g)]};--t:{tier[id(g)]}{to}">')
+        tk, tc = tier[id(g)]
+        if id(g) in lead:
+            extra += ' data-hop="1"'
+            to = f";--c:{tc}" + to
+        out_lines.append(f'<g{attrs} data-tier="{tk}"{extra} style="--i:{gi[id(g)]};--t:{tk}{to}">')
         for r in run:
             l = r.line
             if is_connector(l):
