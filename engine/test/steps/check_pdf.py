@@ -20,7 +20,7 @@ def check(name, ok, detail=""):
         failed += 1
 
 
-check("the PDF has one page per slide", doc.page_count == 23, str(doc.page_count))
+check("the PDF has one page per slide", doc.page_count == 27, str(doc.page_count))
 page = doc[10]
 images = page.get_images(full=True)
 text = page.get_text()

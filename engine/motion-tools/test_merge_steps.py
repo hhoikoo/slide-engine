@@ -447,6 +447,61 @@ def main():
     root, _, _ = merge([[rect(20, 20)], [rect(20, 20), arrow(140, 50, 300, 50), frame, inner, rect(20, 400), label(450, 115, "in")]])
     check("a label inside an unlinked inner box does not follow the frame around it", tm(group_with(root, "text", y="115")) == tm(group_with(root, "rect", x="400")), str((tm(group_with(root, "text", y="115")), tm(group_with(root, "rect", x="400")))))
 
+    # A chain too long for the step budget gets a shorter pace and lead on every part of the step;
+    # a chain that fits keeps the house timing and carries no override.
+    def chain(n):
+        body = []
+        for i in range(n + 1):
+            body.append(rect(20 + i * 180, 20))
+            if i < n:
+                body.append(arrow(140 + i * 180, 50, 20 + (i + 1) * 180, 50))
+        return [[], body]
+    pace = lambda root: sorted({re.search(r"--m-pace:([\d.]+)s", g.get("style")).group(1) for g in groups(root) if "--m-pace" in g.get("style")})
+    root, _, _ = merge(chain(2))
+    check("a chain of two links keeps the house timing", not pace(root) and "--m-pace" not in ET.tostring(root, encoding="unicode"))
+    root, _, err = merge(chain(9))
+    p9 = pace(root)
+    check("a chain of nine links gets one shorter pace on every part", len(p9) == 1 and 0.045 < float(p9[0]) < 0.2 and all("--m-pace" in g.get("style") for g in groups(root)), str(p9))
+    ends = []
+    for g in groups(root):
+        st = g.get("style")
+        k, c = int(re.search(r"--t:(-?\d+)", st).group(1)), int(re.search(r"--c:(-?\d+)", st).group(1))
+        pc, ld = float(re.search(r"--m-pace:([\d.]+)s", st).group(1)), float(re.search(r"--m-lead:([\d.]+)s", st).group(1))
+        ends.append(k * pc + c * ld + (0.7 if g.get("class") == "st link" else 0.45))
+    check("the step then ends within 1.6 s", max(ends) <= 1.6, f"{max(ends):.3f}")
+    boxes = [float(re.search(r"--t:(\d+)", group_with(root, "rect", x=str(20 + i * 180)).get("style")).group(1)) for i in range(10)]
+    check("its boxes keep their order", boxes == sorted(set(boxes)) and len(boxes) == 10, str(boxes))
+    root, _, err = merge(chain(40))
+    check("a chain too long to read warns", "less than 45 ms" in err, err.strip()[:120])
+
+    # A box that waits for an old part to leave: CSS adds the exit wait unscaled, so the step's factor
+    # may not go below EXIT / PACE, or later boxes and the link out of the waiting box start first.
+    ell = '<ellipse cx="560" cy="50" rx="60" ry="30" fill="#3b6e8f"/>'
+    root, _, err = merge([[ell], chain(9)[1]])  # box 5 (x 920) sits where the ellipse was
+    pv = lambda g, n: int(re.search(rf"--{n}:(-?\d+)", g.get("style")).group(1))
+
+    def start(g):
+        st = g.get("style")
+        pc, ld = float(re.search(r"--m-pace:([\d.]+)s", st).group(1)), float(re.search(r"--m-lead:([\d.]+)s", st).group(1))
+        return pv(g, "t") * pc + pv(g, "c") * ld + (0.27 if g.get("data-wait") is not None else 0)
+    hop = [g for g in groups(root) if g.get("data-hop") and g.get("data-at") == "1"]
+    wb = [g for g in hop if g.get("data-wait") is not None]
+    check("a chain box over an old part waits", len(wb) == 1, str([g.attrib for g in hop][:3]))
+    fac = {round(float(re.search(r"--m-pace:([\d.]+)s", g.get("style")).group(1)) / 0.4, 3) for g in hop}
+    check("a step with a waiting chain box keeps its factor at 0.675 or more", len(fac) == 1 and min(fac) >= 0.675 - 1e-3, str(fac))
+    after = [g for g in hop if g.get("class") == "st obj" and pv(g, "t") > pv(wb[0], "t")]  # the boxes after it
+    check("later boxes start no earlier than the waiting box", all(start(g) >= start(wb[0]) - 1e-6 for g in after), str(sorted(round(start(g), 3) for g in after)) + f" wait {start(wb[0]):.3f}")
+    late = max(start(g) + (0.7 if g.get("class") == "st link" else 0.45) for g in hop)
+    check("the step ends within 1.6 s or warns that it cannot", late <= 1.6 or "cannot be compressed" in err, f"{late:.3f} {err.strip()[:100]}")
+
+    # A link that touches no part (an open bracket 22 units under the first and the last box) is placed
+    # at the latest time already placed in its step, not at the step's start.
+    br = '<path d="M45 122 L45 140 L%d 140 L%d 122" fill="none" stroke="#ddd"/>' % (20 + 3 * 180 + 60, 20 + 3 * 180 + 60)
+    root, _, _ = merge([[], chain(3)[1] + [br]])
+    bg = group_with(root, "path", d=br[9:br.index('" fill')])
+    last = group_with(root, "rect", x=str(20 + 3 * 180))
+    check("an unattached link is placed with the last part of its step, not at the start", tm(bg) >= tm(last) and tm(bg)[0] > 0, str((tm(bg), tm(last))))
+
     print(f"{failed} failed" if failed else "all passed")
     return 1 if failed else 0
 

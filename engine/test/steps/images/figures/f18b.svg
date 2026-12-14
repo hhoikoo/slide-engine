@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+<rect x="20" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="45" y="78" fill="#fff" font-size="22" text-anchor="middle">A</text>
+<path d="M70 70 L110 70" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="110" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="135" y="78" fill="#fff" font-size="22" text-anchor="middle">B</text>
+<path d="M160 70 L200 70" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="200" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="225" y="78" fill="#fff" font-size="22" text-anchor="middle">C</text>
+<path d="M250 70 L290 70" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="290" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="315" y="78" fill="#fff" font-size="22" text-anchor="middle">D</text>
+<path d="M340 70 L380 70" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="380" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="405" y="78" fill="#fff" font-size="22" text-anchor="middle">E</text>
+<path d="M430 70 L470 70" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="470" y="40" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="495" y="78" fill="#fff" font-size="22" text-anchor="middle">F</text>
+<path d="M315 100 L225 220" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="200" y="220" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="225" y="258" fill="#fff" font-size="22" text-anchor="middle">X</text>
+<path d="M315 100 L405 220" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="380" y="220" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="405" y="258" fill="#fff" font-size="22" text-anchor="middle">Y</text>
+<path d="M315 100 L585 220" fill="none" stroke="#ddd" stroke-width="3"/>
+<rect x="560" y="220" width="50" height="60" rx="10" fill="#3b6e8f"/>
+<text x="585" y="258" fill="#fff" font-size="22" text-anchor="middle">Z</text>
+</svg>

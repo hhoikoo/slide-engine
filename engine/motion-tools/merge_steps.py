@@ -779,11 +779,21 @@ def main(out, files):
         for og in objs:
             if not incoming[id(og)] and id(og) not in label_of:
                 placed[id(og)] = (0, 0)
+        unattached = lambda lg: not ins[id(lg)] and not outs[id(lg)]
         todo_l = list(links)
         todo_o = [og for og in objs if id(og) not in placed]
         while todo_l or todo_o:
             moved_any = False
             for lg in list(todo_l):
+                if unattached(lg):
+                    # a link that touches no part of its step (an open bracket under two boxes) draws
+                    # after what is placed so far, with its label following it
+                    if any(not unattached(x) for x in todo_l) or any(id(og) not in label_of or not unattached(label_of[id(og)]) for og in todo_o):
+                        continue
+                    placed[id(lg)] = max(placed.values(), key=val, default=(0, 0))
+                    todo_l.remove(lg)
+                    moved_any = True
+                    continue
                 if all(id(og) in placed or id(og) not in {id(x) for x in objs} for og in outs[id(lg)]):
                     place_link(lg)
                     todo_l.remove(lg)
@@ -825,6 +835,39 @@ def main(out, files):
                 tier[id(g)] = placed[id(g)]
                 lead[id(g)] = True
 
+    # A long chain overruns the step time budget at the house pace and lead. Per step, shorten
+    # both by one factor so that no part with a link graph time ends later than BUDGET. A step
+    # that fits keeps the house values and carries no factor. A part with a deck delay (data-d)
+    # is left out of the sum: that wait is the deck's own.
+    BUDGET, DRAW, FADE, EXIT = 1.55, 0.7, 0.45, 0.27  # 1.55: a margin under the 1.6 s limit of docs/motion.md
+    squeeze = {}  # step -> factor below 1
+    # The exit wait of a waiting box is not scaled (CSS adds --m-exit as it is), so below
+    # EXIT / PACE the box would start after the boxes and the link that follow it. A step with
+    # a waiting chain box therefore never goes under that factor.
+    FLOOR = EXIT / PACE
+    for at in range(n):
+        f = 1.0
+        waiting = False
+        for g in groups:
+            if g[0] == "static" or g[1][0].at != at or id(g) not in lead or dval(g[1][0]):
+                continue
+            k, c = tier[id(g)]
+            base = k * PACE + c * LEAD
+            waiting = waiting or bool(g[1][0].wait)
+            avail = BUDGET - (DRAW if is_connector(g[1][0].line) else FADE) - (EXIT if g[1][0].wait else 0)
+            if base > 0 and avail > 0:
+                f = min(f, avail / base)
+        if waiting and f < FLOOR:
+            f = FLOOR
+            late = max((EXIT if g[1][0].wait else 0) + (DRAW if is_connector(g[1][0].line) else FADE) + (tier[id(g)][0] * PACE + tier[id(g)][1] * LEAD) * f
+                       for g in groups if g[0] != "static" and g[1][0].at == at and id(g) in lead and not dval(g[1][0]))
+            if late > BUDGET:
+                warnings.append(f"merge_steps: step {at}: a chain with a box that waits for a part to leave cannot be compressed below {FLOOR:.3f} and then ends at {late:.2f} s; split the step")
+        if f < 1:
+            squeeze[at] = f
+            if f * PACE < 0.045:
+                warnings.append(f"merge_steps: step {at}: a chain this long ends within 1.6 s only with less than 45 ms between its boxes; split the step")
+
     # a held old part leaves when the part that repaints it has faded in, so
     # it follows that part's tier, not its own
     exit_of = {}
@@ -852,7 +895,12 @@ def main(out, files):
             hk, hc = tier[id(h)]
             if id(h) in lead:
                 # the new part is timed in paces and leads, which have no tier number
-                to, to_extra = ";--to:0", [f"var(--m-pace) * {hk} + var(--m-lead) * {hc}"]
+                hf = squeeze.get(h[1][0].at)
+                if hf:
+                    to_extra = [f"{hk * PACE * hf + hc * LEAD * hf:.4f}s"]
+                else:
+                    to_extra = [f"var(--m-pace) * {hk} + var(--m-lead) * {hc}"]
+                to = ";--to:0"
             else:
                 to = f";--to:{hk}"
         # the deck's delay (data-d) of a part is --d-extra, added to its tier delay; a held
@@ -874,6 +922,10 @@ def main(out, files):
         if id(g) in lead:
             extra += ' data-hop="1"'
             to = f";--c:{tc}" + to
+            if r0.at in squeeze:
+                # the theme's delay is pace times --t plus lead times --c: shorten both for this part
+                f = squeeze[r0.at]
+                to += f";--m-pace:{PACE * f:.4f}s;--m-lead:{LEAD * f:.4f}s"
         out_lines.append(f'<g{attrs} data-tier="{tk}"{extra} style="--i:{gi[id(g)]};--t:{tk}{to}">')
         for r in run:
             l = r.line
